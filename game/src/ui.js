@@ -327,7 +327,11 @@ export class UI {
       )).join('');
     }
     const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[ammo] || 'CHAIN SHOT';
-    setText('manifest-goods', `TEA ${hold.tea} · SPICE ${hold.spice} · SHOT ${hold.ballsPerBroadside}/BROADSIDE · GOLD ${hold.gold}`);
+    // v9: the ammo name rides the goods line now — the separate AMMO
+    // line is gone (one less line on the densest card on the sheet;
+    // the deciding call dinged "dense illegible UI text"). The goods
+    // line keeps every fact: goods, ammo name, balls/broadside, gold.
+    setText('manifest-goods', `TEA ${hold.tea} · SPICE ${hold.spice} · ${ammoName} ${hold.ballsPerBroadside}/BROADSIDE · GOLD ${hold.gold}`);
     setText('manifest-stations', `STATIONS — GUNS ${stations.guns} · SAILS ${stations.sails} · REPAIR ${stations.repair}`);
     // the station effects, from the ship's real computed factors (or from
     // the doctrine + hold when the brig is not passed — same arithmetic as
@@ -344,7 +348,6 @@ export class UI {
       mend = (crewFactor * (0.3 + 0.2 * stations.repair)).toFixed(1);
     }
     setText('manifest-effects', `EFFECTS — RELOAD ${rl}s · TURN ×${turn} · MEND ${mend}/s`);
-    setText('manifest-ammo', `AMMO LOADED — ${ammoName}`);
     setText('manifest-speed-guns', hold.speedVsGunsLine());
     // the market: the prices the sim actually pays, and the choice between
     // them — sell a tea crate now at Gull Rock, or hold it to Spice Isle

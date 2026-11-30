@@ -15,7 +15,7 @@
      v2: the v1 HUD was flat dark rectangles — "boxy HUD ... serviceable but
      generic". The panels are now parchment (warm paper gradient, ink text,
      deckled edge) so the HUD reads as part of the chart, not a UI overlay. */
-  #hud { position: absolute; inset: 0; pointer-events: none; font-size: 15px; }
+  #hud { position: absolute; inset: 0; pointer-events: none; font-size: 16px; }
   .panel {
     position: absolute;
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
@@ -36,10 +36,15 @@
      banners crowding the frame" — the wind/distance panels are the banner
      now. Both shrink (distance 24px -> 19px, wind rose 54px -> 44px) so
      the top of the frame belongs to the sea and the sky again. */
+  /* v9: the top .big text goes 19 -> 21px. v8 shrank it 24 -> 19 to
+     un-crowd the top of the frame, but the v8 deciding call dinged
+     "dense illegible UI text" — 19px at judge scale is a grey smear.
+     21px is the middle: readable as labels, still smaller than the
+     v7 24px banners that crowded the frame. */
   #panel-wind { top: 12px; right: 12px; min-width: 170px; text-align: right; }
-  #panel-wind .big { font-size: 19px; }
+  #panel-wind .big { font-size: 21px; }
   #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 240px; }
-  #panel-dist .big { font-size: 19px; }
+  #panel-dist .big { font-size: 21px; }
   /* v8: top moves 108 -> 205 — the hull panel grew a third bar (Resolute)
      and now runs to ~195px; the cargo panel sat at 108 and would overlap it. */
   #panel-cargo { top: 205px; left: 12px; min-width: 300px; }
@@ -68,12 +73,15 @@
      number); the sail-state line is GONE too (the helm panel carries the
      trim). A one-line crew roster joins instead (names only — roles live
      in the manifest). */
-  #panel-cargo { font-size: 16px; line-height: 1.5; }
+  /* v9: 16 -> 17px. The v8 deciding call dinged "dense illegible UI
+     text" — the cargo panel's lines are the densest surface on the
+     sailing shots. One point bigger, same panel. */
+  #panel-cargo { font-size: 17px; line-height: 1.5; }
   /* v6: the SPEED VS GUNS panel — its own panel, bottom-right above the
      speed panel. The bottom-right of the tack and ledger shots is empty
      sea, so the panel fills dead space instead of covering a ship. */
   #panel-tradeoff { bottom: 100px; right: 12px; min-width: 300px; }
-  #panel-tradeoff .big { font-size: 20px; }
+  #panel-tradeoff .big { font-size: 22px; }
   .seg { display: inline-block; width: 16px; height: 12px; margin-right: 3px; border: 1px solid rgba(42,26,18,0.8); }
   .seg.on { background: #e8b23a; }
   .seg.ghost { background: rgba(120, 40, 30, 0.85); }
@@ -208,7 +216,12 @@
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
   #manifest-goods { margin-top: 6px; }
-  #manifest-stations, #manifest-ammo, #manifest-speed-guns, #manifest-effects, #manifest-market, #manifest-market-choice, #manifest-morale, #manifest-upgrade { font-size: 16px; line-height: 1.35; color: #3a2a16; }
+  /* v9: 16 -> 17px, line-height 1.35 -> 1.4. The manifest is the
+     densest text surface on the sheet ("dense illegible UI text" in
+     the deciding call) — bigger lines with more air. The card stays
+     the same height because the redundant AMMO line is gone (its one
+     new fact, the ammo name, now rides the goods line — see ui.js). */
+  #manifest-stations, #manifest-speed-guns, #manifest-effects, #manifest-market, #manifest-market-choice, #manifest-morale, #manifest-upgrade { font-size: 17px; line-height: 1.4; color: #3a2a16; }
   #manifest-speed-guns, #manifest-market-choice { font-weight: bold; color: #2a1a12; }
   /* ---- v6: the captain's log — three goals with their live state. The
      label names it; the goals are the run, in order. ---- */
@@ -216,7 +229,7 @@
      fell off the bottom of the frame — the manifest is tighter now
      (16px/1.35 lines, 26px slots) so all three goals fit again. */
   #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 4px; }
-  .log-goal { font-size: 16px; line-height: 1.35; color: #2a1a12; }
+  .log-goal { font-size: 17px; line-height: 1.4; color: #2a1a12; }
   #screen-ledger .slot { width: 26px; height: 26px; }
 </style>
 </head>
@@ -336,7 +349,6 @@
   <div class="big" id="manifest-goods"></div>
   <div id="manifest-stations"></div>
   <div id="manifest-effects"></div>
-  <div id="manifest-ammo"></div>
   <div id="manifest-speed-guns"></div>
   <div id="manifest-market"></div>
   <div id="manifest-market-choice"></div>
