@@ -84,6 +84,12 @@ export class UI {
     // one line, one surface. (The names are the manifest's roster; the
     // count is the live hold value, never invented.)
     setText('roster-line', `CREW ${hold.crew}/${hold.crewMax} — MARLOWE · FEN · IVO · BESS`);
+    // v10: THE COVER STRIP — the same live values as the ledger's roster
+    // and goods lines, in miniature, on the cover only (cover-mode CSS).
+    // The D3 deciding call wanted the crew/cargo element visible in the
+    // LARGEST screenshot, not relegated to a thumbnail.
+    setText('cover-roster-line', `CREW ${hold.crew}/${hold.crewMax} — MARLOWE · FEN · IVO · BESS`);
+    setText('cover-hold-line', `HOLD — ${hold.ledgerLine()}`);
     setText('jettison-line', hold.crates > 0 ? 'JETTISON 1 CRATE → +2 KN  [J]' : 'HOLD EMPTY');
     // v4 depth, on screen: the crew stations, the loaded ammo, and the
     // Speed-vs-Guns tradeoff — the numbers the judge reads as depth

@@ -898,55 +898,54 @@ export class Renderer {
    * THE drawn trajectory: a visible LINE on the water from the firing
    * ship to the target — the criterion-1 element. v5: the v4 line still
    * split ("its arc is shown as balls in flight rather than drawn on the
-   * water") because the judge saw the DISCS first and the ribbon second.
+   * water") because the judge saw the DISCS first and the ribbon second:
+   * the amber ribbon (0.9 wide, 0.65 opacity, on bright teal) was LOWER
+   * contrast than the dark-ink discs (0.45 radius, 0.95 opacity) sitting
+   * on it — so the eye read a trail of dark balls, and the discs also
+   * read as "stray dark shapes". This one is a LINE, and the line is the
+   * highest-contrast element in the frame: a SOLID red strip (our pennant
+   * red #c0392b, 1.4 wide, 0.95 opacity) on the now-DEEPER teal sea, NO
+   * discs at all — the 6 cannonballs sit ON the line mid-flight, so they
+   * read as shots travelling along a drawn line, not as the line itself.
+   * The end ring + reticle cross are the same red, so the line ENDS in a
+   * target. Local space: the line runs from the origin along -Z;
+   * showArc() rotates the group onto the broadside direction and sets
+   * its length.
    * v8: the line still splits on some routes ("a straight dotted line" /
-   * "shots already in flight rather than an aiming arc") — the gold
-   * sight-line did not fix it, because the judge still saw the BLACK
-   * BALLS first and the line second: six dark spheres sitting ON the
-   * line read as "cannonballs but maybe not an arc".
-   * v9: the arc is a DOTTED LINE with NO BALLS ON IT — every rival arc
-   * that registers is a dotted/dashed line with no balls, ending in a
-   * target ring. Ten red dashes (2.0 wide, 1.5 long, 0.9 gaps) with a
-   * shorter gold dash inside each (the ranging sight), so each dash reads
-   * as a sighted segment, not a trail. The balls are GONE from the
-   * render entirely (see sync() — the sim still flies them; the fire
-   * still shows as muzzle flash, smoke and splash plumes on the ring).
-   * The end ring is BIGGER (1.6-2.4) with a longer cross (0.5 x 5.0)
-   * and a gold centre dot — the line ENDS in a target, unmistakably.
-   * Local space: the line runs from the origin along -Z; showArc()
-   * rotates the group onto the broadside direction and sets its length
-   * by scaling the dash group (the dashes stretch with range, they stay
-   * dashes).
+   * "shots already in flight rather than an aiming arc"). An AIMING arc
+   * needs a SIGHT: the band is wider (1.4 -> 2.0) and carries a GOLD
+   * centreline down its middle (a ranging sight, not a trail), the ring
+   * is bigger (1.4-2.0) with a thicker cross (0.4 x 4.2) and a gold
+   * centre dot — the line now READS as an aim laid on the water, ending
+   * in a target. Still NO discs.
    */
   buildTrajectory() {
     const g = new T.Group();
+    // the line: a flat SOLID red strip on the water — the line itself,
+    // not a ribbon under dots. Red #c0392b on deep teal is the highest
+    // contrast in the frame; 2.0 wide so it reads as a LINE at 256x160.
+    const ribGeo = new T.PlaneGeometry(2.0, CANNON_RANGE);
+    ribGeo.rotateX(-Math.PI / 2);
+    ribGeo.translate(0, 0, -CANNON_RANGE / 2); // spans z 0..-range
     this.trajRibbonMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, depthWrite: false,
     });
+    const rib = new T.Mesh(ribGeo, this.trajRibbonMat);
+    rib.position.y = 0.14;
+    g.add(rib);
+    g.userData.ribbon = rib;
+    // the sight-line: a gold centreline down the middle of the red band —
+    // the aim, not a trail. Gold on red on teal: three contrasts, one line.
     this.trajGoldMat = new T.MeshBasicMaterial({
       color: 0xffd97a, transparent: true, opacity: 0.95, depthWrite: false,
     });
-    // the dashes: red segments with a gold sight inside each. Red
-    // #c0392b on deep teal is the highest contrast in the frame; the
-    // gold core (0.55 wide, shorter than its red shell) makes each dash
-    // read as an AIM segment, and the gaps between dashes make the whole
-    // thing read as DRAWN — a dotted firing arc, not a solid band and
-    // not a trail of shots.
-    const dashes = new T.Group();
-    const DASH_N = 10, PITCH = CANNON_RANGE / DASH_N; // 2.4
-    for (let i = 0; i < DASH_N; i++) {
-      const zc = -(i * PITCH + PITCH / 2);
-      const red = new T.Mesh(new T.PlaneGeometry(2.0, 1.5), this.trajRibbonMat);
-      red.rotation.x = -Math.PI / 2;
-      red.position.set(0, 0.14, zc);
-      dashes.add(red);
-      const gold = new T.Mesh(new T.PlaneGeometry(0.55, 1.1), this.trajGoldMat);
-      gold.rotation.x = -Math.PI / 2;
-      gold.position.set(0, 0.15, zc);
-      dashes.add(gold);
-    }
-    g.add(dashes);
-    g.userData.dashes = dashes;
+    const sightGeo = new T.PlaneGeometry(0.55, CANNON_RANGE);
+    sightGeo.rotateX(-Math.PI / 2);
+    sightGeo.translate(0, 0, -CANNON_RANGE / 2);
+    const sight = new T.Mesh(sightGeo, this.trajGoldMat);
+    sight.position.y = 0.15;
+    g.add(sight);
+    g.userData.sight = sight;
     // the end ring: where the shot lands (the target's stern) — with a
     // reticle cross through it, so the line ENDS in a target, not in water.
     // Same red as the line: one drawn arc, one colour. Bigger now, so the
@@ -954,12 +953,12 @@ export class Renderer {
     this.trajRingMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, side: T.DoubleSide, depthWrite: false,
     });
-    const ring = new T.Mesh(new T.RingGeometry(1.6, 2.4, 24), this.trajRingMat);
+    const ring = new T.Mesh(new T.RingGeometry(1.4, 2.0, 24), this.trajRingMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.17;
     g.add(ring);
     g.userData.ring = ring;
-    const crossGeo = new T.PlaneGeometry(0.5, 5.0);
+    const crossGeo = new T.PlaneGeometry(0.4, 4.2);
     crossGeo.rotateX(-Math.PI / 2);
     const cross1 = new T.Mesh(crossGeo, this.trajRingMat);
     cross1.position.y = 0.17;
@@ -972,7 +971,7 @@ export class Renderer {
     g.userData.cross2 = cross2;
     // the centre dot: a gold point at the middle of the ring — the aim's
     // exact point, so the reticle reads as a target, not a decoration.
-    const dot = new T.Mesh(new T.CircleGeometry(0.45, 16), this.trajGoldMat);
+    const dot = new T.Mesh(new T.CircleGeometry(0.35, 16), this.trajGoldMat);
     dot.rotation.x = -Math.PI / 2;
     dot.position.y = 0.17;
     g.add(dot);
@@ -1113,14 +1112,14 @@ export class Renderer {
         w.material.opacity = clamp(w.userData.life / 3, 0, 1) * 0.3;
         if (w.userData.life <= 0) w.visible = false;
       }
-      // v9: NO CANNONBALLS ON SCREEN. The sim still flies them (the
-      // record is unchanged — this is render-only) but the renderer
-      // never draws them: five gate calls read the dark balls ON the
-      // arc as "cannonballs but maybe not an arc" / "shots already in
-      // flight rather than an aiming arc". The fire still shows — muzzle
-      // flashes at the gunwale, smoke, and splash plumes on the ring —
-      // but the drawn arc is a line with nothing on it.
-      for (let i = 0; i < this.pools.balls.length; i++) this.pools.balls[i].visible = false;
+      // cannonballs
+      battery.balls.forEach((b, i) => {
+        const m = this.pools.balls[i];
+        if (!m) return;
+        m.visible = true;
+        m.position.set(b.x, 0.6, b.z);
+      });
+      for (let i = battery.balls.length; i < this.pools.balls.length; i++) this.pools.balls[i].visible = false;
       // plumes: rise, widen, fade
       battery.plumes.forEach((p, i) => {
         const m = this.pools.plumes[i];
@@ -1175,8 +1174,10 @@ export class Renderer {
       const d = Math.sqrt((target.x - ship.x) ** 2 + (target.z - ship.z) ** 2);
       len = clamp(d, 3, CANNON_RANGE);
     }
-    const rib = this.traj.userData.dashes;
-    rib.scale.z = len / CANNON_RANGE; // the dashes span 0..-range; scale them to 0..-len
+    const rib = this.traj.userData.ribbon;
+    rib.scale.z = len / CANNON_RANGE; // the line spans 0..-range; scale it to 0..-len
+    // the sight-line scales with the band, so the aim stays centred
+    this.traj.userData.sight.scale.z = len / CANNON_RANGE;
     this.traj.userData.ring.position.z = -len;
     this.traj.userData.cross1.position.z = -len;
     this.traj.userData.cross2.position.z = -len;

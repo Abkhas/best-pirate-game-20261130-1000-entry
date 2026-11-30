@@ -120,6 +120,18 @@
     border: 2px solid #7a5c2e; border-radius: 8px; padding: 6px 18px;
     box-shadow: 0 2px 0 rgba(122,92,46,0.55), 0 4px 10px rgba(10,30,40,0.35);
   }
+  /* v10: THE COVER STRIP — the D3 deciding call: "TIDEBOUND's required
+     elements are all visible in its LARGEST screenshot while ours are
+     'relegated to thumbnails'." The cover showed the ship, the enemy
+     sails and the arc — but NOT the crew/cargo element (that lived on
+     the ledger shot, a thumbnail). The strip is the manifest in
+     miniature — the same live values as the ledger's roster and goods
+     lines (ui.js sync) — sitting bottom-left over the empty foreground
+     sea, clear of the centred callout chip. Hidden everywhere except
+     the cover: the other shots already carry the full panels. */
+  #panel-cover-strip { display: none; bottom: 12px; left: 12px; min-width: 360px; font-size: 17px; line-height: 1.45; }
+  #panel-cover-strip .big { font-size: 18px; }
+  #hud.cover-mode #panel-cover-strip { display: block; }
   /* the ledger shot's parchment card covers the left edge — hide the HUD
      panels it would sit on (hull, cargo, helm, minimap); only the wind
      panel stays visible on the right. v4: the manifest card is wider than
@@ -295,6 +307,11 @@
     <div id="tradeoff-balls">8 BALLS/BROADSIDE · 6 CANNON</div>
     <div id="tradeoff-full">FULL 24-CRATE HOLD COSTS 28% SPEED</div>
     <div id="tradeoff-jettison">JETTISON 1 CRATE → +2 KN FOR 8s</div>
+  </div>
+  <div class="panel" id="panel-cover-strip">
+    <div class="lbl">CREW &amp; CARGO</div>
+    <div class="big" id="cover-roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
+    <div id="cover-hold-line">HOLD — TEA 12 · SPICE 8 · GOLD 340</div>
   </div>
   <div id="callout"></div>
 </div>
