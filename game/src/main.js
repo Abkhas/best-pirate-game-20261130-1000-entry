@@ -38,12 +38,24 @@ export function makeState(seed, legNo) {
     ships: {
       saltchart: new Ship('saltchart', WORLD.home.x, WORLD.home.z, 0.9),
       vigilant: new Ship('vigilant', WORLD.home.x + 14, WORLD.home.z - 22, 1.4),
+      // v8: HMS Resolute, the second revenue cutter — a sloop on a
+      // DIFFERENT intercept course: she starts east, ahead of the route
+      // near the reef gap, and cuts across the run to Spice Isle while
+      // Vigilant chases from astern. Same AI family, different course.
+      resolute: new Ship('resolute', WORLD.home.x + 100, WORLD.home.z - 62, 2.6),
     },
     wind, swell: new Swell(),
     storm: new StormFront(),
     battery: new Battery(), // the brig's guns
     cutterBattery: new Battery(), // Vigilant's guns
+    resoluteBattery: new Battery(), // Resolute's guns
     hold: new Hold(8, 6, 6, 4),
+    // v8: crew MORALE (0..100, starts 70) — a real sim value that moves
+    // with events (rakes + port calls + deliveries lift it, hits and a
+    // closing storm wear it down) and rides the crew's helm bite and
+    // mend rate through moraleFactor (0.93..1.03). Shown as a bar.
+    morale: 70,
+    upgradeDone: false, // Gull Rock hull repair, once a leg
     // v4 depth systems: crew stations (hands divided GUNS/SAILS/REPAIR)
     // and the broadside ammo (round/chain/grape). The captain sets both
     // from the state of the fight; the player sets them with 1/2/3 and
@@ -66,6 +78,9 @@ export function makeState(seed, legNo) {
   state.ships.vigilant.loadFactor = 1.0;
   state.ships.vigilant.crewFactor = 1.0;
   state.ships.vigilant.reloadTime = 5.5; // the cutter's guns are slower than ours
+  state.ships.resolute.loadFactor = 1.0;
+  state.ships.resolute.crewFactor = 1.0;
+  state.ships.resolute.reloadTime = 6.0; // the sloop's guns are slower still
   return state;
 }
 
@@ -75,12 +90,19 @@ function event(state, type, data = {}) {
 
 /** One fixed sim step (dt seconds). No rendering here. */
 export function stepSim(state, dt, control) {
-  const { ships, wind, swell, storm, battery, cutterBattery, hold } = state;
-  const brig = ships.saltchart, cutter = ships.vigilant;
+  const { ships, wind, swell, storm, battery, cutterBattery, resoluteBattery, hold } = state;
+  const brig = ships.saltchart, cutter = ships.vigilant, resolute = ships.resolute;
   wind.step(dt);
   swell.step(dt);
   storm.step(dt);
   state.time += dt;
+
+  // v8: the nearest enemy is the captain's target and the brig's
+  // broadside target — recomputed every step from live positions.
+  const dVig = dist2d(brig.x, brig.z, cutter.x, cutter.z);
+  const dRes = dist2d(brig.x, brig.z, resolute.x, resolute.z);
+  const nearest = dRes < dVig ? resolute : cutter;
+  state._nearest = nearest;
 
   // --- control: player keys, or the scripted captain ---
   if (control === 'player') {
@@ -114,7 +136,7 @@ export function stepSim(state, dt, control) {
     }
     const cctx = state.captainCtx;
     cctx.ship = brig; cctx.target = WORLD.destination; cctx.wind = wind;
-    cctx.battery = battery; cctx.hold = hold; cctx.cutter = cutter;
+    cctx.battery = battery; cctx.hold = hold; cctx.cutter = nearest;
     cctx.rng = state.rng; cctx.time = state.time; cctx.waypoint = state.waypoint;
     const out = captainBrain(cctx);
     // the captain's doctrine: stations + ammo, applied to the brig
@@ -139,6 +161,23 @@ export function stepSim(state, dt, control) {
       if (call) {
         event(state, 'port-call', { port: 'GULL ROCK', sold: call.sold, gold: call.gold });
         window.__ui && window.__ui.callout(`PORT CALL — GULL ROCK +${call.gold} GOLD`, state.time);
+        // v8: money in hand lifts the crew (+5 morale, a real event)
+        state.morale = clamp(state.morale + 5, 0, 100);
+        // v8: THE UPGRADE — Gull Rock's yard fits a CANNON SLOT for 40
+        // gold, once a leg: +1 ball per broadside for the rest of the
+        // run, a real price for a real sim effect (hold.cannon +1, so
+        // ballsPerBroadside rises — the manifest and the HUD read the
+        // new number live). The v5 shop line's price, made real. (The
+        // first attempt was a hull repair — but the brig passes Gull
+        // Rock at t≈8, undamaged, so the repair could never fire; the
+        // cannon slot is worth buying whenever the gold is in hand.)
+        if (!state.upgradeDone && state.hold.gold >= 40) {
+          state.upgradeDone = true;
+          state.hold.gold -= 40;
+          state.hold.cannon += 1;
+          event(state, 'upgrade', { item: 'CANNON SLOT', port: 'GULL ROCK', gold: 40, balls: state.hold.ballsPerBroadside });
+          window.__ui && window.__ui.callout('CANNON SLOT FITTED +1 BALL — 40 GOLD', state.time);
+        }
       }
     }
   }
@@ -161,16 +200,53 @@ export function stepSim(state, dt, control) {
   // a raked cutter loses way — her sail is shredded
   cutter.loadFactor = cutter.sail < 40 ? 0.55 : 1.0;
 
+  // --- the second cutter: same AI, a different intercept course ---
+  // (a sunk sloop is dead in the water — she neither sails nor fires)
+  if (resolute.hull > 0) {
+    const order = cutterBrain(resolute, { brig, wind, battery: resoluteBattery, rng: state.rng, time: state.time });
+    if (order && order.fire !== null) {
+      const ev = resoluteBattery.fire(resolute, brig, order.fire, order.balls, state.rng);
+      if (ev) {
+        event(state, 'resolute-fire', { side: order.fire === 1 ? 'starboard' : 'port', balls: order.balls });
+        window.__sound && window.__sound.boom();
+      }
+    }
+  } else {
+    resolute.helm = 0;
+    resolute.speed = Math.max(0, resolute.speed - dt * 2);
+  }
+  // a raked sloop loses way too
+  resolute.loadFactor = resolute.sail < 40 ? 0.55 : 1.0;
+
+  // v8: morale rides the crew's helm bite and mend rate (0.93..1.03 —
+  // 70 morale is exactly 1.00, so a steady crew sails the v7 numbers).
+  brig.moraleFactor = 0.93 + state.morale / 1000;
   brig.step(dt, wind);
   if (cutter.hull > 0) cutter.step(dt, wind);
-  battery.step(dt, brig, cutter, wind);
+  if (resolute.hull > 0) resolute.step(dt, wind);
+  battery.step(dt, brig, nearest, wind);
   cutterBattery.step(dt, cutter, brig, wind);
+  resoluteBattery.step(dt, resolute, brig, wind);
   brig.repair(dt);
+
+  // v8: MORALE moves with the fight — hits wear the crew down, rakes
+  // lift them, a storm on the bow grinds them. Deterministic: driven
+  // only by sim events and the live storm distance. The enemy batteries'
+  // lastHits are consumed here (nothing else reads them), so each hit
+  // counts exactly once.
+  const hitsTaken = (cutterBattery.lastHits || 0) + (resoluteBattery.lastHits || 0);
+  cutterBattery.lastHits = 0; resoluteBattery.lastHits = 0;
+  if (hitsTaken > 0) {
+    state.morale = clamp(state.morale - 2 * hitsTaken, 0, 100);
+    event(state, 'hits-taken', { n: hitsTaken, morale: Math.round(state.morale) });
+  }
+  if (battery.lastRake > 0) state.morale = clamp(state.morale + 3, 0, 100);
+  if (storm.nmTo(brig.x, brig.z) < 6) state.morale = clamp(state.morale - dt * 0.5, 0, 100);
 
   // rakes and hits, as graded callouts (the battery counts them per step)
   if (battery.lastRake > 0) {
     const n = battery.lastRake;
-    event(state, 'rake', { n, cutterSail: Math.round(cutter.sail) });
+    event(state, 'rake', { n, cutterSail: Math.round(nearest.sail) });
     window.__ui && window.__ui.callout(`RAKING BROADSIDE ×${n}`, state.time);
     battery.lastRake = 0;
   }
@@ -210,6 +286,8 @@ export function stepSim(state, dt, control) {
   if (inAnchorage(brig.x, brig.z) && !state.delivered) {
     state.delivered = true;
     const paid = hold.deliver();
+    // v8: a delivery lifts the crew (+5 morale — money in hand)
+    state.morale = clamp(state.morale + 5, 0, 100);
     event(state, 'delivered', { paid, gold: hold.gold, duration: +state.time.toFixed(1) });
   }
 
@@ -228,7 +306,9 @@ export function stepSim(state, dt, control) {
 
 function fireBroadside(state, side) {
   const { ships, battery, hold } = state;
-  const ev = battery.fire(ships.saltchart, ships.vigilant, side, hold.ballsPerBroadside, state.rng, state.ammo);
+  // v8: the broadside goes at the NEAREST enemy (Vigilant or Resolute)
+  const target = state._nearest || ships.vigilant;
+  const ev = battery.fire(ships.saltchart, target, side, hold.ballsPerBroadside, state.rng, state.ammo);
   if (ev) {
     state.ammoUsed[state.ammo] = (state.ammoUsed[state.ammo] || 0) + 1;
     event(state, 'fire', { side: side === 1 ? 'starboard' : 'port', balls: ev.balls, raking: ev.raking, ammo: state.ammo });
@@ -283,7 +363,7 @@ export function runRecord(seed) {
       });
     }
   }
-  const brig = state.ships.saltchart, cutter = state.ships.vigilant;
+  const brig = state.ships.saltchart, cutter = state.ships.vigilant, resolute = state.ships.resolute;
   return {
     seed,
     leg: 1,
@@ -296,6 +376,10 @@ export function runRecord(seed) {
       x: +brig.x.toFixed(1), z: +brig.z.toFixed(1),
     },
     cutter: { hull: Math.round(cutter.hull), sail: Math.round(cutter.sail) },
+    // v8: the second enemy's end state + the crew's morale + the upgrade
+    resolute: { hull: Math.round(resolute.hull), sail: Math.round(resolute.sail) },
+    morale: Math.round(state.morale),
+    upgradeDone: state.upgradeDone,
     hold: { tea: state.hold.tea, spice: state.hold.spice, gold: state.hold.gold, delivered: state.hold.delivered, jettisoned: state.hold.jettisoned },
     // v4 depth, all corroborated by the events below: the ammo the
     // captain actually fired, the stations doctrine she sailed, and the
@@ -312,7 +396,7 @@ export function runRecord(seed) {
 
 function stageCover(state) {
   const { ships, wind, storm, battery, hold } = state;
-  const brig = ships.saltchart, cutter = ships.vigilant;
+  const brig = ships.saltchart, cutter = ships.vigilant, resolute = ships.resolute;
   // v7: UNBLOCK THE HERO. The v6 gate dinged "a foreground hull blocks
   // the fight" — the cutter sat ~20 units out and her hull filled the
   // right third of the frame. She now sits ~23 units out along the same
@@ -331,6 +415,17 @@ function stageCover(state) {
   cutter.speed = 6.1; cutter.sail = 41; cutter.hull = 88;
   cutter.tornSail = true; cutter.sailTornFrac = 0.6; cutter.list = 0.1;
   cutter.heel = -0.12;
+  // v8: HMS Resolute, the second enemy — in frame on the right, beyond
+  // the cutter, on her own intercept course (heading 2.6, coming in
+  // from the east). First placed at (66,-22) — from the cover camera she
+  // sat on the SAME bearing as the cutter and hid behind her sail.
+  // Now at (64,-4): 36° off the camera axis (the cutter is 22°), clear
+  // of the arc corridor (the line runs brig -> cutter's stern at
+  // (54.5,-8.9)), her burgundy sail the third silhouette, right of the
+  // cutter and clear of the island behind her.
+  resolute.x = 64; resolute.z = -4; resolute.heading = 2.6;
+  resolute.speed = 6.8; resolute.sail = 88; resolute.hull = 92;
+  state.morale = 68; // a fight in progress — the crew has taken hits
   wind.from = 5.50; wind.speedKn = 14; wind.gust = 2.1; wind.backing = true;
   storm.z = -100;
   hold.tea = 12; hold.spice = 8; hold.cannon = 6; hold.berth = 4; hold.gold = 340;
@@ -390,7 +485,7 @@ function stageCover(state) {
 
 function stageTack(state) {
   const { ships, wind, storm, hold } = state;
-  const brig = ships.saltchart, cutter = ships.vigilant;
+  const brig = ships.saltchart, cutter = ships.vigilant, resolute = ships.resolute;
   // close-hauled due north into a NW wind, heeled, Wreck Reef abeam on
   // the PORT side (west) — the sailing skill, and the reef is the risk
   brig.x = 20; brig.z = -6; brig.heading = 0.05; // due north, close-hauled to a NW wind
@@ -398,6 +493,16 @@ function stageTack(state) {
   brig.hull = 84; brig.sail = 91;
   brig.heel = 0.15;
   cutter.x = 26; cutter.z = -14; cutter.heading = 1.2; cutter.speed = 7.2;
+  // v8: Resolute on the right, closing from the east on her own course.
+  // First placed at (34,-20) — her burgundy sail was clipped by the
+  // right frame edge; then (36,-12) — still clipped, because the tack
+  // camera looks NW and the frame's right edge is only ~4° east of
+  // north. Now at (28,-26): deeper north, bearing ~-3° (inside the
+  // frame, ~8° from the right edge), smaller against the horizon but
+  // fully visible, above-right of the cutter on her own course.
+  resolute.x = 28; resolute.z = -26; resolute.heading = 1.8; resolute.speed = 7.0;
+  resolute.sail = 90; resolute.hull = 96;
+  state.morale = 74; // the crew is steady, the wind is with them
   wind.from = 5.50; wind.speedKn = 16; wind.gust = 3.4; wind.backing = true;
   storm.z = -88;
   hold.tea = 10; hold.spice = 7; hold.gold = 120;
@@ -411,13 +516,19 @@ function stageTack(state) {
 
 function stageLedger(state) {
   const { ships, wind, storm, hold } = state;
-  const brig = ships.saltchart, cutter = ships.vigilant;
+  const brig = ships.saltchart, cutter = ships.vigilant, resolute = ships.resolute;
   // the hold panel open mid-leg: the cargo decision, storm closer, cutter on the horizon
   // (tea 8 + spice 6 + cannon 6 + berth 4 = 24 slots exactly — the hold is full, not overfull)
   brig.x = 22; brig.z = -4; brig.heading = 0.9;
   brig.speed = 7.6; brig.trimIdx = 2;
   brig.hull = 78; brig.sail = 88;
   cutter.x = 34; cutter.z = -30; cutter.heading = 1.6; cutter.speed = 8.0;
+  // v8: Resolute closer than the cutter, right of the brig — the second
+  // enemy is in the frame even on the ledger shot (the manifest card
+  // covers the left; the sea on the right shows both hunters)
+  resolute.x = 36; resolute.z = -16; resolute.heading = 1.9; resolute.speed = 7.4;
+  resolute.sail = 92; resolute.hull = 98;
+  state.morale = 70; // steady, mid-leg
   wind.from = 5.42; wind.speedKn = 13; wind.gust = 1.2; wind.backing = false;
   storm.z = -62; // closer — the pressure is visible
   hold.tea = 8; hold.spice = 6; hold.gold = 210;
@@ -431,7 +542,7 @@ function stageLedger(state) {
   // v6: the manifest renders from the LIVE state — the brig (station
   // effects are the ship's real computed factors) and the storm (the
   // captain's log goals carry the live storm distance).
-  window.__ui.renderManifest(hold, state.stations, state.ammo, state.ships.saltchart, state.storm);
+  window.__ui.renderManifest(hold, state.stations, state.ammo, state.ships.saltchart, state.storm, state);
   // the parchment card covers the left edge — hide the HUD panels it sits on
   document.getElementById('hud')?.classList.add('ledger-mode');
   // v5: camera 1 lower, look 1 higher — less empty foreground sea
@@ -443,12 +554,12 @@ function stageRun(state) {
   // The brig is at the Spice Isle anchorage, full sail, the cutter falling
   // behind on the horizon — and the scored DELIVERED card carries the
   // ledger: gold, crates delivered, crates jettisoned, seconds at sea
-  // (the record's own numbers — UPDATED from the v4 record run, not v1's).
+  // (the record's own numbers — UPDATED from the v8 record run, not v4's).
   // v7: the card also states the voyage — the next port on the network,
   // never a leg number (see ui.js showLegEnd).
   // The HUD stays hidden: the victory card is the whole read.
   const { ships, wind, storm, hold } = state;
-  const brig = ships.saltchart, cutter = ships.vigilant;
+  const brig = ships.saltchart, cutter = ships.vigilant, resolute = ships.resolute;
   brig.x = 55; brig.z = -40; brig.heading = 0.8; // into the anchorage, isle ahead
   brig.speed = 8.0; brig.trimIdx = 2; // FULL SAIL
   brig.hull = 66; brig.sail = 82; brig.tornSail = true; brig.sailTornFrac = 0.25;
@@ -460,15 +571,22 @@ function stageRun(state) {
   // brig, in front of the isle.
   cutter.x = 45; cutter.z = -35; cutter.heading = 0.8; cutter.speed = 5.4; cutter.sail = 38;
   cutter.tornSail = true; cutter.sailTornFrac = 0.6; // falling behind, left of the brig — in frame this time
+  // v8: Resolute right of the brig, also falling behind — both hunters
+  // in the frame under the DELIVERED card, the run's end against two ships
+  resolute.x = 62; resolute.z = -30; resolute.heading = 0.9; resolute.speed = 5.8;
+  resolute.sail = 85; resolute.hull = 90;
+  state.morale = 82; // delivered — the crew cheers
   wind.from = 3.93; wind.speedKn = 15; wind.gust = 2.8; wind.backing = false;
   storm.z = -92;
   hold.tea = 6; hold.spice = 4; hold.gold = 310;
   hold.applyTo(brig);
-  state.time = 55.7;
+  state.time = 55.3;
   // the scored end state, exactly as the record paid it out
-  // (v4 numbers — filled in from the v4 record run after the sim change)
+  // (v8 numbers — the v8 record run after the sim change: the delivery
+  // paid 340 and the total is 340, because the 40 gold from the Gull
+  // Rock port call went to the fitted cannon slot. 55s at sea.)
   window.__ui.showLegEnd({
-    paid: 340, gold: 380, delivered: 10, jettisoned: 2, durationS: 55.7, reason: 'delivered',
+    paid: 340, gold: 340, delivered: 10, jettisoned: 2, durationS: 55.3, reason: 'delivered',
     leg: 1, nextPort: 'GULL ROCK',
   });
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
@@ -536,6 +654,7 @@ function boot() {
     if (!staged.hideHud) window.__ui.show('hud');
     const uiState = {
       brig: state.ships.saltchart, cutter: state.ships.vigilant,
+      resolute: state.ships.resolute, morale: state.morale,
       wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: 0, trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
@@ -651,6 +770,7 @@ function boot() {
     renderer.sync(state, dt);
     const uiState = {
       brig: state.ships.saltchart, cutter: state.ships.vigilant,
+      resolute: state.ships.resolute, morale: state.morale,
       wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: clamp(state.ships.saltchart.reload / 4, 0, 1),

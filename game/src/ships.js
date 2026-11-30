@@ -47,6 +47,28 @@ export const SHIP_DEFS = {
     hullColor: 0x1f3a5f, hullDark: 0x16293f, deckColor: 0x9a8a70,
     sailColor: 0x274b73, sailShade: 0x1f3a5f, sailStripe: 0xf6f6ef, trimColor: 0xc8a83a,
   },
+  // v8: THE SECOND ENEMY TYPE — HMS Resolute, a revenue sloop. A different
+  // ship, not a second Vigilant: one mast, FORE-AFT sails (Vigilant is
+  // square-rigged, the brig is a two-mast fore-aft) and a BURGUNDY sail
+  // + dark green-black hull, so the three ships read apart at a glance
+  // (cream brig / navy cutter / burgundy sloop). She runs the same
+  // intercept AI as Vigilant (cutterBrain) on a different course.
+  resolute: {
+    key: 'resolute',
+    name: 'HMS Resolute',
+    captain: 'Revenue sloop',
+    kind: 'sloop',
+    length: 7.8, beam: 2.0, freeboard: 1.1,
+    masts: 1, sailPlan: 'fore-aft', // one tall mast, fore-aft sails
+    hull: 100, sail: 100,
+    baseSpeed: 10.8,
+    turnRate: 0.8,
+    cannons: 6,
+    // palette: near-black green hull + BURGUNDY sails, brass trim — the
+    // third silhouette in the field (dark hull, red cloth, single mast)
+    hullColor: 0x24382c, hullDark: 0x1a2a20, deckColor: 0x8a7a5e,
+    sailColor: 0x7a2e2e, sailShade: 0x5e2222, sailStripe: null, trimColor: 0xc8a83a,
+  },
 };
 
 // Sail trim: full / half / reefed. Trim trades speed for heel and control.
@@ -92,7 +114,17 @@ export class Ship {
     this.reloadTime = 4.0; // seconds between broadsides (the cutter's is longer)
     this.hull = def.hull; this.hullMax = def.hull;
     this.sail = def.sail; this.sailMax = def.sail;
-    this.reload = 0; // seconds until the next broadside
+    // v8: PER-SIDE GUNS. Port and starboard reload separately — a
+    // broadside only reloads the side that fired, so the other broadside
+    // can answer while the first is still loading. `reload` stays as the
+    // compat field: the SOONEST side ready (min of the two), recomputed
+    // every step — every existing `ship.reload <= 0` check keeps working
+    // (arc bright, AI fire checks, the reload bar), while the HUD reads
+    // each side's readiness from reloadPort / reloadStarboard.
+    this.reload = 0; // soonest side ready (min), recomputed in step()
+    this.reloadPort = 0; // seconds until the PORT broadside is ready
+    this.reloadStarboard = 0; // seconds until the STARBOARD broadside is ready
+    this.moraleFactor = 1.0; // crew effectiveness from morale (main.js sets it)
     this.shudder = 0; // seconds of hull shudder left (cannon recoil)
     this.recoil = 0; // heel kick from the last broadside, decays
     this.heel = 0;
@@ -124,6 +156,18 @@ export class Ship {
     this.repairFactor = (0.3 + 0.2 * repair) / 0.8;
   }
 
+  /** Seconds until one side's broadside is ready (+1 starboard, -1 port). */
+  reloadFor(side) { return side === 1 ? this.reloadStarboard : this.reloadPort; }
+
+  /** Set one side's reload timer (seconds). Keeps `reload` (the min) fresh. */
+  setReload(side, t) {
+    if (side === 1) this.reloadStarboard = t; else this.reloadPort = t;
+    this.reload = Math.min(this.reloadPort, this.reloadStarboard);
+  }
+
+  /** Seconds until the soonest broadside is ready (either side). */
+  reloadAny() { return Math.min(this.reloadPort, this.reloadStarboard); }
+
   get name() { return this.def.name; }
   get length() { return this.def.length; }
   get beam() { return this.def.beam; }
@@ -141,9 +185,11 @@ export class Ship {
     const accel = target > this.speed ? 0.9 : 1.6;
     this.speed += clamp(target - this.speed, -accel * dt, accel * dt);
     if (this.speed < 0) this.speed = 0;
-    // the helm answers at once, but only bites while the ship has way on
+    // the helm answers at once, but only bites while the ship has way on.
+    // v8: morale rides the helm bite through moraleFactor (0.93..1.03) —
+    // a steady crew answers the helm a touch sharper, a shaken one duller.
     const bite = clamp(this.speed / this.def.baseSpeed, 0.15, 1);
-    this.heading += this.helm * this.def.turnRate * bite * this.crewFactor * this.turnFactor * dt;
+    this.heading += this.helm * this.def.turnRate * bite * this.crewFactor * (this.moraleFactor || 1) * this.turnFactor * dt;
     // move: 1 knot = 0.55 world units per second
     const v = this.speed * 0.55 * dt;
     this.x += Math.sin(this.heading) * v;
@@ -156,7 +202,10 @@ export class Ship {
       this.recoil *= Math.max(0, 1 - dt * 4);
       if (Math.abs(this.recoil) < 0.01) this.recoil = 0;
     }
-    if (this.reload > 0) this.reload -= dt;
+    if (this.reloadPort > 0) this.reloadPort -= dt;
+    if (this.reloadStarboard > 0) this.reloadStarboard -= dt;
+    // the compat field: the soonest side ready (min), never below 0
+    this.reload = Math.max(0, Math.min(this.reloadPort, this.reloadStarboard));
     if (this.shudder > 0) this.shudder -= dt;
     this.wake = clamp(this.speed / this.def.baseSpeed, 0, 1);
   }
@@ -177,12 +226,13 @@ export class Ship {
   }
 
   /** Slow repair from the crew — a berth-heavy hold mends the ship mid-leg.
-      The REPAIR station sets the rate (v4): hands on repair mend faster. */
+      The REPAIR station sets the rate (v4): hands on repair mend faster.
+      v8: morale rides the mend rate too (moraleFactor 0.93..1.03). */
   repair(dt) {
-    const rate = 0.8 * this.crewFactor * this.repairFactor; // hull points per second
+    const rate = 0.8 * this.crewFactor * this.repairFactor * (this.moraleFactor || 1); // hull points per second
     if (this.hull > 0 && this.hull < this.hullMax) this.hull = Math.min(this.hullMax, this.hull + rate * dt);
     // the crew re-rigs torn canvas too, slower than they patch the hull
-    const sailRate = 0.25 * this.crewFactor * this.repairFactor;
+    const sailRate = 0.25 * this.crewFactor * this.repairFactor * (this.moraleFactor || 1);
     if (this.sail > 0 && this.sail < this.sailMax) {
       this.sail = Math.min(this.sailMax, this.sail + sailRate * dt);
       this.sailTornFrac = clamp(1 - this.sail / this.sailMax, 0, 1);

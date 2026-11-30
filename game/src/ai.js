@@ -84,16 +84,20 @@ export function cutterBrain(cutter, ctx) {
   // a raked cutter loses way: her sail is shredded, she cannot close
   // (the speed penalty is applied in main.js from sail condition).
   // fire when the brig is inside the arc and the guns are loaded
-  if (cutter.reload <= 0 && d < CANNON_RANGE * 0.95) {
-    // pick the broadside whose arc holds the brig
+  // v8: per-side guns — fire the READY side whose arc holds the brig
+  // (the other side may still be loading from its last broadside).
+  if (d < CANNON_RANGE * 0.95) {
     const toBrig = Math.atan2(brig.x - cutter.x, -(brig.z - cutter.z));
     const star = Math.abs(angleDiff(cutter.broadsideDir(1), toBrig));
     const port = Math.abs(angleDiff(cutter.broadsideDir(-1), toBrig));
-    const side = star < port ? 1 : -1;
     const arcHalf = Math.PI * 0.55 / 2;
-    if (Math.min(star, port) < arcHalf) {
+    const ready = [];
+    if (cutter.reloadFor(1) <= 0 && star < arcHalf) ready.push([star, 1]);
+    if (cutter.reloadFor(-1) <= 0 && port < arcHalf) ready.push([port, -1]);
+    if (ready.length) {
+      ready.sort((a, b) => a[0] - b[0]);
       const balls = 2 + Math.floor(rng() * 2); // 2..3 balls — she is thrifty
-      return { fire: side, balls };
+      return { fire: ready[0][1], balls };
     }
   }
   return null;
@@ -171,12 +175,19 @@ export function captainBrain(ctx) {
   }
 
   // 2. the cutter is abeam and still afloat — fire the near side
-  if (cutter.hull > 0 && ship.reload <= 0 && dCutter < CANNON_RANGE * 0.9) {
+  // v8: per-side guns — the near side may still be loading from its last
+  // broadside; the other side answers if its arc holds the target.
+  if (cutter.hull > 0 && dCutter < CANNON_RANGE * 0.9) {
     const toCutter = Math.atan2(cutter.x - ship.x, -(cutter.z - ship.z));
     const star = Math.abs(angleDiff(ship.broadsideDir(1), toCutter));
     const port = Math.abs(angleDiff(ship.broadsideDir(-1), toCutter));
-    if (Math.min(star, port) < Math.PI * 0.55 / 2) {
-      out.fire = star < port ? 1 : -1;
+    const arcHalf = Math.PI * 0.55 / 2;
+    const ready = [];
+    if (ship.reloadFor(1) <= 0 && star < arcHalf) ready.push([star, 1]);
+    if (ship.reloadFor(-1) <= 0 && port < arcHalf) ready.push([port, -1]);
+    if (ready.length) {
+      ready.sort((a, b) => a[0] - b[0]);
+      out.fire = ready[0][1];
       return out;
     }
   }
@@ -196,7 +207,13 @@ export function captainBrain(ctx) {
   // nearer the waypoint (hysteresis 0.35 rad, so no oscillation).
   const directRel = Math.abs(angleDiff(toWp, wind.from));
   if (ctx._avoid) {
-    ship.helm = steerToward(ship, toWp);
+    // v8: the avoid point can sit HEAD-TO-WIND — steering DIRECTLY at
+    // it then leaves the ship in irons against the reef (the first v8
+    // record ground on Wreck Reef for 35 s: slow, sail-shredded, the
+    // grounding push shoving her off while she could make no way).
+    // Sail close-hauled toward the avoid point when it is upwind.
+    if (directRel < 0.79) sailCloseHauled(ctx, ship, toWp, wind);
+    else ship.helm = steerToward(ship, toWp);
   } else if (directRel < 0.79) {
     sailCloseHauled(ctx, ship, toWp, wind);
   } else {

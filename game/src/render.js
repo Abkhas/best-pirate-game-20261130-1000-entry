@@ -442,6 +442,19 @@ function shapeSail(geo, w, h, frac, belly) {
   return geo;
 }
 
+/** A flat ring following the hull plan (outer shape minus an inner hole):
+    the band that breaks a flat hull side. Curves are sampled to 32 points. */
+function ringShape(len, beam, innerLen, innerBeam) {
+  const s = hullShape(len, beam);
+  const hole = new T.Path();
+  const pts = hullShape(innerLen, innerBeam).getPoints(32);
+  hole.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) hole.lineTo(pts[i].x, pts[i].y);
+  hole.closePath();
+  s.holes.push(hole);
+  return s;
+}
+
 function buildShip(def, seed) {
   const g = new T.Group();
   const L = def.length, B = def.beam, H = def.freeboard;
@@ -461,6 +474,23 @@ function buildShip(def, seed) {
   const deck = new T.Mesh(deckGeo, lambert({ map: plankTexture(def.deckColor, def.hullDark, seed + 2) }));
   deck.position.y = H + 0.02;
   g.add(deck);
+  // v8: the hull must not read as a BOXY slab. Two timber bands break
+  // the flat side: a WALE at mid-hull (a slightly proud ring in darker
+  // timber — the hull's waist, where the guns sit) and a DECK RAIL
+  // capping the sheer (trim colour, at deck level). Both follow the
+  // pointed bow and rounded stern, so the hull reads shaped, not boxed.
+  const waleGeo = new T.ExtrudeGeometry(ringShape(L * 1.04, B * 1.04, L * 0.97, B * 0.97), { depth: 0.16, bevelEnabled: false });
+  waleGeo.rotateX(-Math.PI / 2);
+  waleGeo.rotateY(Math.PI / 2);
+  const wale = new T.Mesh(waleGeo, lambert({ map: plankTexture(def.hullDark, def.trimColor, seed + 4) }));
+  wale.position.y = H * 0.42;
+  g.add(wale);
+  const railGeo = new T.ExtrudeGeometry(ringShape(L * 1.01, B * 1.01, L * 0.9, B * 0.86), { depth: 0.1, bevelEnabled: false });
+  railGeo.rotateX(-Math.PI / 2);
+  railGeo.rotateY(Math.PI / 2);
+  const rail = new T.Mesh(railGeo, lambert({ color: def.trimColor }));
+  rail.position.y = H - 0.02;
+  g.add(rail);
   // stern cabin (a small box with a plank roof) — the brig's poop, the cutter's quarter
   const cabin = new T.Mesh(
     new T.BoxGeometry(B * 0.72, 0.55, L * 0.2),
@@ -641,7 +671,7 @@ export class Renderer {
     this.sea = null;
     this.seaBase = null; // base vertex positions for the wave displacement
     this.traj = null; // the drawn trajectory (solid red line + end ring)
-    this.trajRibbonMat = null; this.trajRingMat = null;
+    this.trajRibbonMat = null; this.trajRingMat = null; this.trajGoldMat = null;
     this.stormMesh = null;
     this.vrng = mulberry32(1234); // visual-only RNG (smoke drift jitter)
   }
@@ -657,7 +687,14 @@ export class Renderer {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       seaColor(depthAt(x, z, islands), col);
-      colors[i * 3] = col[0] / 255; colors[i * 3 + 1] = col[1] / 255; colors[i * 3 + 2] = col[2] / 255;
+      // v8: the sea must not read as FLAT PLANES. A low-frequency
+      // patchiness (two crossing sines, ±6% lightness) breaks the big
+      // smooth depth gradient into living water — sunlit patches and
+      // darker channels, still teal, still the same depth model.
+      const patch = 1 + 0.06 * Math.sin(x * 0.35 + z * 0.21) * Math.sin(x * 0.13 - z * 0.31);
+      colors[i * 3] = Math.min(1, (col[0] / 255) * patch);
+      colors[i * 3 + 1] = Math.min(1, (col[1] / 255) * patch);
+      colors[i * 3 + 2] = Math.min(1, (col[2] / 255) * patch);
     }
     geo.setAttribute('color', new T.BufferAttribute(colors, 3));
     this.seaBase = pos.array.slice();
@@ -675,15 +712,23 @@ export class Renderer {
       // read. White streaks are the wind; gold streaks are the sun.
       // v5 (Khase's eye-check): MORE streaks — the bare water had large
       // empty areas; a busier sea fills the frame.
+      // v8: push further — the "flat low-poly sea" ding survives. More
+      // white wind streaks (56 -> 84), more gold glints (28 -> 40), and
+      // a third set: short BRIGHT glints (12) that catch the sun.
       g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2;
-      for (let i = 0; i < 56; i++) {
+      for (let i = 0; i < 84; i++) {
         const y = rng() * h, x = rng() * w, len = 20 + rng() * 60;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 4); g.stroke();
       }
       g.strokeStyle = 'rgba(255,190,90,0.28)'; g.lineWidth = 3;
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < 40; i++) {
         const y = rng() * h, x = rng() * w, len = 26 + rng() * 70;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 3); g.stroke();
+      }
+      g.strokeStyle = 'rgba(255,230,160,0.5)'; g.lineWidth = 2;
+      for (let i = 0; i < 12; i++) {
+        const y = rng() * h, x = rng() * w, len = 10 + rng() * 22;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 2); g.stroke();
       }
     });
     streakTex.wrapS = streakTex.wrapT = T.RepeatWrapping;
@@ -743,8 +788,8 @@ export class Renderer {
     this.stormMesh = storm;
     this.scene.add(storm);
     // ships
-    for (const key of ['saltchart', 'vigilant']) {
-      const built = buildShip(state.ships[key].def, key === 'saltchart' ? 101 : 202);
+    for (const key of ['saltchart', 'vigilant', 'resolute']) {
+      const built = buildShip(state.ships[key].def, key === 'saltchart' ? 101 : (key === 'vigilant' ? 202 : 303));
       this.scene.add(built.group);
       this.ships[key] = built;
     }
@@ -852,13 +897,20 @@ export class Renderer {
    * target. Local space: the line runs from the origin along -Z;
    * showArc() rotates the group onto the broadside direction and sets
    * its length.
+   * v8: the line still splits on some routes ("a straight dotted line" /
+   * "shots already in flight rather than an aiming arc"). An AIMING arc
+   * needs a SIGHT: the band is wider (1.4 -> 2.0) and carries a GOLD
+   * centreline down its middle (a ranging sight, not a trail), the ring
+   * is bigger (1.4-2.0) with a thicker cross (0.4 x 4.2) and a gold
+   * centre dot — the line now READS as an aim laid on the water, ending
+   * in a target. Still NO discs.
    */
   buildTrajectory() {
     const g = new T.Group();
     // the line: a flat SOLID red strip on the water — the line itself,
     // not a ribbon under dots. Red #c0392b on deep teal is the highest
-    // contrast in the frame; 1.4 wide so it reads as a LINE at 256x160.
-    const ribGeo = new T.PlaneGeometry(1.4, CANNON_RANGE);
+    // contrast in the frame; 2.0 wide so it reads as a LINE at 256x160.
+    const ribGeo = new T.PlaneGeometry(2.0, CANNON_RANGE);
     ribGeo.rotateX(-Math.PI / 2);
     ribGeo.translate(0, 0, -CANNON_RANGE / 2); // spans z 0..-range
     this.trajRibbonMat = new T.MeshBasicMaterial({
@@ -868,18 +920,31 @@ export class Renderer {
     rib.position.y = 0.14;
     g.add(rib);
     g.userData.ribbon = rib;
+    // the sight-line: a gold centreline down the middle of the red band —
+    // the aim, not a trail. Gold on red on teal: three contrasts, one line.
+    this.trajGoldMat = new T.MeshBasicMaterial({
+      color: 0xffd97a, transparent: true, opacity: 0.95, depthWrite: false,
+    });
+    const sightGeo = new T.PlaneGeometry(0.55, CANNON_RANGE);
+    sightGeo.rotateX(-Math.PI / 2);
+    sightGeo.translate(0, 0, -CANNON_RANGE / 2);
+    const sight = new T.Mesh(sightGeo, this.trajGoldMat);
+    sight.position.y = 0.15;
+    g.add(sight);
+    g.userData.sight = sight;
     // the end ring: where the shot lands (the target's stern) — with a
     // reticle cross through it, so the line ENDS in a target, not in water.
-    // Same red as the line: one drawn arc, one colour.
+    // Same red as the line: one drawn arc, one colour. Bigger now, so the
+    // target reads at 256x160 even past the ships.
     this.trajRingMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, side: T.DoubleSide, depthWrite: false,
     });
-    const ring = new T.Mesh(new T.RingGeometry(1.1, 1.55, 24), this.trajRingMat);
+    const ring = new T.Mesh(new T.RingGeometry(1.4, 2.0, 24), this.trajRingMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.17;
     g.add(ring);
     g.userData.ring = ring;
-    const crossGeo = new T.PlaneGeometry(0.28, 3.4);
+    const crossGeo = new T.PlaneGeometry(0.4, 4.2);
     crossGeo.rotateX(-Math.PI / 2);
     const cross1 = new T.Mesh(crossGeo, this.trajRingMat);
     cross1.position.y = 0.17;
@@ -890,6 +955,13 @@ export class Renderer {
     g.add(cross2);
     g.userData.cross1 = cross1;
     g.userData.cross2 = cross2;
+    // the centre dot: a gold point at the middle of the ring — the aim's
+    // exact point, so the reticle reads as a target, not a decoration.
+    const dot = new T.Mesh(new T.CircleGeometry(0.35, 16), this.trajGoldMat);
+    dot.rotation.x = -Math.PI / 2;
+    dot.position.y = 0.17;
+    g.add(dot);
+    g.userData.dot = dot;
     return g;
   }
 
@@ -980,7 +1052,7 @@ export class Renderer {
     // storm front advances on the horizon
     if (this.stormMesh) this.stormMesh.position.z = storm.z;
     // ships
-    for (const key of ['saltchart', 'vigilant']) {
+    for (const key of ['saltchart', 'vigilant', 'resolute']) {
       const ship = ships[key];
       const built = this.ships[key];
       if (!built) continue;
@@ -1090,12 +1162,16 @@ export class Renderer {
     }
     const rib = this.traj.userData.ribbon;
     rib.scale.z = len / CANNON_RANGE; // the line spans 0..-range; scale it to 0..-len
+    // the sight-line scales with the band, so the aim stays centred
+    this.traj.userData.sight.scale.z = len / CANNON_RANGE;
     this.traj.userData.ring.position.z = -len;
     this.traj.userData.cross1.position.z = -len;
     this.traj.userData.cross2.position.z = -len;
+    this.traj.userData.dot.position.z = -len;
     // bold when the guns are ready, dimmed while reloading
     this.trajRibbonMat.opacity = bright ? 0.95 : 0.6;
     this.trajRingMat.opacity = bright ? 0.95 : 0.6;
+    this.trajGoldMat.opacity = bright ? 0.95 : 0.6;
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

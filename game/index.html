@@ -32,9 +32,17 @@
      callout (which starts ~500px). The ledger numbers still read. */
   #cargo-line { font-size: 20px; }
   #panel-hull { top: 12px; left: 12px; min-width: 240px; }
-  #panel-wind { top: 12px; right: 12px; min-width: 210px; text-align: right; }
-  #panel-cargo { top: 108px; left: 12px; min-width: 300px; }
-  #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 300px; }
+  /* v8: SHRINK THE TOP BANNERS. The D3 call-2 ding survives: "large HUD
+     banners crowding the frame" — the wind/distance panels are the banner
+     now. Both shrink (distance 24px -> 19px, wind rose 54px -> 44px) so
+     the top of the frame belongs to the sea and the sky again. */
+  #panel-wind { top: 12px; right: 12px; min-width: 170px; text-align: right; }
+  #panel-wind .big { font-size: 19px; }
+  #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 240px; }
+  #panel-dist .big { font-size: 19px; }
+  /* v8: top moves 108 -> 205 — the hull panel grew a third bar (Resolute)
+     and now runs to ~195px; the cargo panel sat at 108 and would overlap it. */
+  #panel-cargo { top: 205px; left: 12px; min-width: 300px; }
   /* v7: the helm panel — trim + speed + heel + reload as ONE bottom
      panel, centred over the empty sea, instead of two small corner
      panels. The v6 gate dinged "SAIL HALF SAIL" (the trim text repeated
@@ -70,11 +78,11 @@
   .seg.on { background: #e8b23a; }
   .seg.ghost { background: rgba(120, 40, 30, 0.85); }
   .seg.off { background: rgba(42,26,18,0.18); }
-  #wind-rose { display: inline-block; width: 54px; height: 54px; border: 2px solid #2a1a12; border-radius: 50%;
+  #wind-rose { display: inline-block; width: 44px; height: 44px; border: 2px solid #2a1a12; border-radius: 50%;
     position: relative; vertical-align: middle; margin-left: 8px; background: #f2e7c4; color: #2a1a12; }
   #wind-rose .n { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: bold; }
   #wind-arrow { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    font-size: 30px; color: #8a5a12; }
+    font-size: 24px; color: #8a5a12; }
   #callout {
     position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
     font-size: 46px; font-weight: bold; letter-spacing: 1px; color: #ffe9a8;
@@ -158,7 +166,7 @@
     box-shadow: 6px 0 18px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6);
     color: #2a1a12; bottom: auto; padding: 16px 30px 14px;
   }
-  #screen-ledger h1.masthead { font-size: 36px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  #screen-ledger h1.masthead { font-size: 32px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
   #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 10px; }
   #screen-ledger h2 { color: #2a1a12; }
   #screen-ledger p { color: #3a2a16; }
@@ -196,17 +204,20 @@
      role at the right, bigger than v6 (18px -> 20px) so the four names
      read as a roster at a glance, not a footnote. ---- */
   #manifest-crew { margin: 6px 0 4px; }
-  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 20px; line-height: 1.35; color: #2a1a12; }
+  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.3; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
   #manifest-goods { margin-top: 6px; }
-  #manifest-stations, #manifest-ammo, #manifest-speed-guns, #manifest-effects, #manifest-market, #manifest-market-choice { font-size: 17px; line-height: 1.5; color: #3a2a16; }
+  #manifest-stations, #manifest-ammo, #manifest-speed-guns, #manifest-effects, #manifest-market, #manifest-market-choice, #manifest-morale, #manifest-upgrade { font-size: 16px; line-height: 1.35; color: #3a2a16; }
   #manifest-speed-guns, #manifest-market-choice { font-weight: bold; color: #2a1a12; }
   /* ---- v6: the captain's log — three goals with their live state. The
      label names it; the goals are the run, in order. ---- */
-  #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 8px; }
-  .log-goal { font-size: 17px; line-height: 1.5; color: #2a1a12; }
-  #screen-ledger .slot { width: 30px; height: 30px; }
+  /* v8: the card grew two lines (morale + upgrade) and the log goals
+     fell off the bottom of the frame — the manifest is tighter now
+     (16px/1.35 lines, 26px slots) so all three goals fit again. */
+  #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 4px; }
+  .log-goal { font-size: 16px; line-height: 1.35; color: #2a1a12; }
+  #screen-ledger .slot { width: 26px; height: 26px; }
 </style>
 </head>
 <body>
@@ -221,6 +232,10 @@
     <div class="lbl" style="margin-top:6px">HMS VIGILANT — SAIL</div>
     <div id="cutter-bar"></div>
     <div id="cutter-num">VIGILANT SAIL 100%</div>
+    <!-- v8: the second enemy gets her own bar — two hunters, two meters -->
+    <div class="lbl" style="margin-top:6px">HMS RESOLUTE — SAIL</div>
+    <div id="resolute-bar"></div>
+    <div id="resolute-num">RESOLUTE SAIL 100%</div>
   </div>
   <div class="panel" id="panel-wind">
     <div><span class="big" id="wind-dir">WIND NW 13 KN</span><span id="wind-rose"><span class="n">N</span><span id="wind-arrow">&#8593;</span></span></div>
@@ -249,6 +264,8 @@
     <div><span class="big" id="trim">TRIM — FULL SAIL</span> &nbsp;·&nbsp; <span class="big" id="speed">0.0 KN</span> &nbsp;·&nbsp; <span id="heel">EVEN KEEL</span></div>
     <div id="reload-bar"><div id="reload-fill"></div></div>
     <div id="reload-label">GUNS READY — [Q] PORT · [E] STARBOARD</div>
+    <!-- v8: crew morale rides the helm panel — the crew's state, beside the trim -->
+    <div id="morale-line">MORALE 70% — STEADY</div>
   </div>
   <!-- v7: the minimap — the run network, the four destinations, the two
        ships, the storm line, drawn from the live world data. -->
@@ -275,8 +292,8 @@
   <h2>THE SMUGGLER'S LEDGER</h2>
   <p>You are Captain MARLOWE of the brig <b>Saltchart</b>, running contraband tea and
   spice on a three-port run — <b>Spice Isle, Gull Rock, Wreck Reef</b> — before the storm
-  front closes the sea, while the revenue cutter <b>HMS Vigilant</b> hunts you on an
-  intercept course. The wind is the game: tack through it, rake her stern, or throw
+  front closes the sea, while the revenue cutters <b>HMS Vigilant</b> and <b>HMS Resolute</b>
+  hunt you on intercept courses. The wind is the game: tack through it, rake her stern, or throw
   cargo over the side and run. Load chain shot to shred her sails, round shot to
   pound her hull, and keep your crew on the guns — or the sails — or the repairs.</p>
   <button id="btn-sail">SET SAIL</button>
@@ -313,7 +330,7 @@
 <div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 500px; right: auto;">
   <h1 class="masthead">SALTCHART</h1>
   <div class="mastsub">THE SMUGGLER'S LEDGER</div>
-  <h2 style="font-size: 26px;">CAPTAIN'S ROSTER</h2>
+  <h2 style="font-size: 24px;">CAPTAIN'S ROSTER</h2>
   <div class="mastsub" style="margin-bottom: 2px;">CREW &amp; CARGO</div>
   <div id="manifest-crew"></div>
   <div class="big" id="manifest-goods"></div>
@@ -323,9 +340,12 @@
   <div id="manifest-speed-guns"></div>
   <div id="manifest-market"></div>
   <div id="manifest-market-choice"></div>
-  <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 30px); gap: 4px;"></div>
+  <div id="loadout-grid-2" style="margin: 8px 0; display: grid; grid-template-columns: repeat(8, 26px); gap: 4px;"></div>
   <div class="big" id="loadout-counts-2"></div>
-  <p id="manifest-port" style="margin-top:10px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
+  <p id="manifest-port" style="margin-top:6px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
+  <!-- v8: morale + the yard's offer, on the manifest -->
+  <div id="manifest-morale"></div>
+  <div id="manifest-upgrade"></div>
   <div id="manifest-log-label">CAPTAIN'S LOG — THREE GOALS</div>
   <div class="log-goal" id="manifest-log-1"></div>
   <div class="log-goal" id="manifest-log-2"></div>

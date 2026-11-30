@@ -130,9 +130,11 @@ export class Battery {
    * reloads faster (x0.6) but hits softer; chain shreds sail.
    */
   fire(firer, target, side, balls, rng, ammo = 'round') {
-    if (firer.reload > 0) return null;
+    // v8: per-side guns — only the side that fires reloads. The other
+    // broadside stays ready, so a ship can answer port, then starboard.
+    if (firer.reloadFor(side) > 0) return null;
     const a = AMMO[ammo] || AMMO.round;
-    firer.reload = (firer.reloadTime || RELOAD_S) * a.reloadMul;
+    firer.setReload(side, (firer.reloadTime || RELOAD_S) * a.reloadMul);
     firer.recoil = -side * 0.5; // the ship heels away from the firing side
     firer.shudder = 0.35;
     const arc = arcFor(firer, side);

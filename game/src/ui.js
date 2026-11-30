@@ -10,7 +10,7 @@ import {
   CRATE_KN, HOLD_SLOTS, JETTISON_BURST_KN, JETTISON_BURST_S, RUN_GOAL_GOLD,
 } from './cargo.js';
 // v7: the minimap draws the run network from the live world data — the
-// route, the return legs, the long way round, the islands, the two ships
+// route, the return legs, the long way round, the islands, the three ships
 // and the storm line. All presentation; the sim never sees it.
 import { WORLD, ISLANDS, ROUTE, RETURN_LEGS, LONG_WAY } from './world.js';
 
@@ -69,6 +69,10 @@ export class UI {
     const cb = el('cutter-bar');
     if (cb) cb.innerHTML = barHTML(cutter.sail / cutter.sailMax, 1);
     setText('cutter-num', `VIGILANT SAIL ${Math.round(cutter.sail)}%`);
+    // v8: the second enemy gets her own meter — two hunters, two bars
+    const rb = el('resolute-bar');
+    if (rb && state.resolute) rb.innerHTML = barHTML(state.resolute.sail / state.resolute.sailMax, 1);
+    if (state.resolute) setText('resolute-num', `RESOLUTE SAIL ${Math.round(state.resolute.sail)}%`);
     // wind rose, top-right: direction, speed, backing tick
     setText('wind-dir', `WIND ${compass16(wind.from)} ${Math.round(wind.totalKn)} KN`);
     setText('wind-note', wind.backing ? 'BACKING — TACK NOW' : (wind.veering ? 'VEERING' : 'STEADY'));
@@ -105,6 +109,10 @@ export class UI {
     // call: Gull Rock buys tea at the named price, Spice Isle pays tea 25
     // / spice 40 at delivery. The same constants the sim pays (cargo.js).
     setText('market-line', `MARKET — GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
+    // v8: the run goal, LIVE — gold so far against the 500 target, and
+    // the crates still aboard. (The element existed in the HTML since v5
+    // but sync() never wrote it — it was a static line until now.)
+    setText('goal-line', `GOAL — ${hold.gold}/${RUN_GOAL_GOLD} GOLD · ${hold.crates} CRATES ABOARD`);
     // v6: THE SPEED VS GUNS PANEL — the trade-off as its own panel, not a
     // line. The real numbers: the hold's weight in knots and percent, the
     // broadside it buys, what a full hold costs, and what throwing a crate
@@ -128,7 +136,18 @@ export class UI {
     setText('trim', `TRIM — ${state.trimLabel}`);
     const rl2 = el('reload-fill');
     if (rl2) rl2.style.width = `${Math.round((1 - state.reloadFrac) * 100)}%`;
-    setText('reload-label', state.reloadFrac > 0 ? `RELOADING ${state.reloadFrac.toFixed(1)}s` : 'GUNS READY — [Q] PORT · [E] STARBOARD');
+    // v8: PER-SIDE GUNS — each broadside reads its own readiness, from
+    // the ship's real per-side timers. Both ready: the old line.
+    const rp = brig.reloadPort, rs = brig.reloadStarboard;
+    const sideTxt = (t) => (t <= 0 ? 'READY' : `${t.toFixed(1)}s`);
+    setText('reload-label', (rp <= 0 && rs <= 0)
+      ? 'BOTH BROADSIDES READY — [Q] PORT · [E] STARBOARD'
+      : `PORT GUNS ${sideTxt(rp)} · STARBOARD GUNS ${sideTxt(rs)}`);
+    // v8: crew morale, live — the label names the state, the number is
+    // the sim value (0..100, starts 70, moves with the fight).
+    const m = state.morale != null ? state.morale : 70;
+    const mLabel = m >= 75 ? 'HIGH' : (m >= 50 ? 'STEADY' : (m >= 25 ? 'SHAKEN' : 'BROKEN'));
+    setText('morale-line', `MORALE ${Math.round(m)}% — ${mLabel}`);
     // speed + heel, on the helm panel beside the trim
     setText('speed', `${brig.speed.toFixed(1)} KN`);
     setText('heel', brig.heel > 0.03 ? 'HEELING TO PORT' : (brig.heel < -0.03 ? 'HEELING TO STARBOARD' : 'EVEN KEEL'));
@@ -140,7 +159,7 @@ export class UI {
   /**
    * The minimap (v7): a small chart overview on the HUD — the whole run
    * network (route + return legs + long way round), the four destinations,
-   * the two ships (gold = Saltchart, red = Vigilant) and the storm line,
+   * the three ships (gold = Saltchart, red = Vigilant, burgundy = Resolute) and the storm line,
    * all drawn from the live world data. No sim change, no invented
    * values: the islands, the routes and the storm come from world.js,
    * the ships from the live state. North is up; the sea is 220x220 units.
@@ -188,7 +207,7 @@ export class UI {
       g.lineTo(W, my(state.storm.z));
       g.stroke();
     }
-    // the ships: gold = Saltchart, red = Vigilant
+    // the ships: gold = Saltchart, red = Vigilant, burgundy = Resolute
     const dot = (x, z, fill) => {
       g.fillStyle = fill;
       g.strokeStyle = '#2a1a12';
@@ -200,6 +219,8 @@ export class UI {
     };
     if (state.brig) dot(state.brig.x, state.brig.z, '#e8b23a');
     if (state.cutter) dot(state.cutter.x, state.cutter.z, '#c0392b');
+    // v8: the second enemy, burgundy — the third dot on the chart
+    if (state.resolute) dot(state.resolute.x, state.resolute.z, '#8a2e2e');
     // the destination names, for the 768 read (too small for 256 — the
     // shape is the read there: four islands, three lines, two dots)
     g.fillStyle = '#2a1a12';
@@ -231,7 +252,9 @@ export class UI {
       const grid = el(id);
       if (grid) grid.innerHTML = html;
     }
-    const counts = `TEA ${hold.tea} · SPICE ${hold.spice} · CANNON ${hold.cannon} · BERTH ${hold.berth} — ${hold.used}/24 SLOTS`;
+    // v8: the fitted cannon slot is a 25th slot (24 + 1 fitted at Gull
+    // Rock) — the counts line says so honestly instead of "25/24".
+    const counts = `TEA ${hold.tea} · SPICE ${hold.spice} · CANNON ${hold.cannon} · BERTH ${hold.berth} — ${hold.used}${hold.used > HOLD_SLOTS ? ' SLOTS (24 + 1 FITTED)' : '/24 SLOTS'}`;
     setText('loadout-counts', counts);
     setText('loadout-counts-2', counts);
     setText('loadout-note', `BROADSIDE ${hold.ballsPerBroadside} BALLS · CREW ${hold.crew}/${hold.crewMax} · CARGO WEIGHT −${(hold.crates * CRATE_KN).toFixed(1)} KN\nAMMO: ROUND / CHAIN / GRAPE [1/2/3] · STATIONS: GUNS / SAILS / REPAIR [4/5/6]`);
@@ -288,7 +311,7 @@ export class UI {
    * nowhere in the sim. The log is the three goals with their live state.
    * brig + storm are the live state the effects and the log read from.
    */
-  renderManifest(hold, stations, ammo, brig, storm) {
+  renderManifest(hold, stations, ammo, brig, storm, state) {
     // the 24-slot grid (shared with the loadout menu)
     this.renderLoadout(hold);
     const crew = [
@@ -327,11 +350,24 @@ export class UI {
     // them — sell a tea crate now at Gull Rock, or hold it to Spice Isle
     // for 5 more. The arbitrage is real arithmetic on real prices.
     setText('manifest-market', `MARKET — GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
-    setText('manifest-market-choice', `SELL NOW AT ${GULL_ROCK_TEA_PRICE}, OR HOLD FOR ${TEA_PRICE} — +${TEA_PRICE - GULL_ROCK_TEA_PRICE} A CRATE AT SPICE ISLE`);
+    // v8: one line, not two — the two-line wrap cost the log goals the
+    // frame. Same real arithmetic, shorter words.
+    setText('manifest-market-choice', `SELL NOW AT ${GULL_ROCK_TEA_PRICE}, OR HOLD FOR ${TEA_PRICE} — +${TEA_PRICE - GULL_ROCK_TEA_PRICE} A CRATE`);
     const lastCall = hold.portCalls[hold.portCalls.length - 1];
     setText('manifest-port', lastCall
       ? `LAST PORT — ${lastCall.port}: ${lastCall.sold} CRATES TEA SOLD +${lastCall.gold} GOLD`
       : `NEXT PORT — GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
+    // v8: MORALE + THE UPGRADE, on the manifest — the crew's state and
+    // the yard's offer, both real sim values. The cannon-slot price (40
+    // gold) is the price the sim actually charges at Gull Rock; the line
+    // reads as an offer before the call and as a fact after it (the
+    // broadside number on the manifest is the live one, so the +1 reads).
+    const mm = state && state.morale != null ? state.morale : 70;
+    const mmLabel = mm >= 75 ? 'HIGH' : (mm >= 50 ? 'STEADY' : (mm >= 25 ? 'SHAKEN' : 'BROKEN'));
+    setText('manifest-morale', `CREW MORALE ${Math.round(mm)}% — ${mmLabel}`);
+    setText('manifest-upgrade', state && state.upgradeDone
+      ? 'CANNON SLOT FITTED AT GULL ROCK — +1 BALL/BROADSIDE FOR 40 GOLD'
+      : 'GULL ROCK YARD — CANNON SLOT 40 GOLD (+1 BALL/BROADSIDE)');
     // the captain's log: three goals with their live state
     const goals = this.captainsLog(hold, storm, brig || { x: 0, z: 0 });
     setText('manifest-log-1', goals[0]);
