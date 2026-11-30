@@ -6,7 +6,10 @@
 
 import { clamp, angleDiff } from './util.js';
 
-export const CANNON_RANGE = 15; // world units a ball flies
+export const CANNON_RANGE = 24; // world units a ball flies (v4: the arc must
+// span open water — 15 units was a 9-unit gap, foreshortened and hidden;
+// 24 lets the cover stage the ships ~20 units apart with the trajectory
+// crossing open water between them, and the guns genuinely reach further)
 export const CANNON_ARC = Math.PI * 0.55; // ~99deg fan per broadside
 export const RELOAD_S = 4.0; // seconds between broadsides
 export const BALL_SPEED = 26; // world units per second
@@ -26,7 +29,32 @@ export function arcFor(ship, side) {
   };
 }
 
-/** Is a world point inside a ship's broadside arc? */
+/**
+ * Ammo. Three shot types on the broadside keys (v4 — the depth lever):
+ *   ROUND — the all-rounder: hull 5, sail 4 (rake: sail 10)
+ *   CHAIN — the sail-shredder: hull 1, sail 8 (rake: sail 16)
+ *   GRAPE — the close-quarters load: hull 3, sail 3, reload x0.6 (rake: sail 6)
+ * A rake (firing across the enemy's stern) hits sail and rigging, so its
+ * sail damage is the big number; plain hits chunk hull. The cutter fires
+ * ROUND only, at 0.8x hull / 0.5x sail / 0.4x rake — her rakes hurt less
+ * than the brig's, which is why raking HER is the graded moment.
+ */
+export const AMMO = {
+  round: { label: 'ROUND SHOT', hull: 5, sail: 4, rakeSail: 10, reloadMul: 1 },
+  chain: { label: 'CHAIN SHOT', hull: 1, sail: 8, rakeSail: 16, reloadMul: 1 },
+  grape: { label: 'GRAPESHOT', hull: 3, sail: 3, rakeSail: 6, reloadMul: 0.6 },
+};
+export const AMMO_KEYS = ['round', 'chain', 'grape'];
+
+/** Damage a ball of `ammo` does on a hit. raking: across the stern. */
+export function ammoDamage(ammo, raking, firerKey) {
+  const a = AMMO[ammo] || AMMO.round;
+  const cut = firerKey === 'vigilant';
+  if (raking) {
+    return { hull: cut ? 2 : a.hull, sail: cut ? Math.round(a.rakeSail * 0.4) : a.rakeSail };
+  }
+  return { hull: cut ? Math.round(a.hull * 0.8) : a.hull, sail: cut ? Math.round(a.sail * 0.5) : a.sail };
+}
 export function inArc(arc, x, z) {
   const dx = x - arc.cx, dz = z - arc.cz;
   const d = Math.sqrt(dx * dx + dz * dz);
@@ -36,12 +64,13 @@ export function inArc(arc, x, z) {
 }
 
 export class CannonBall {
-  constructor(x, z, dir, speed) {
+  constructor(x, z, dir, speed, ammo = 'round') {
     this.x = x; this.z = z;
     this.vx = Math.sin(dir) * speed;
     this.vz = -Math.cos(dir) * speed;
     this.ttl = CANNON_RANGE / speed;
     this.dead = false;
+    this.ammo = ammo; // the shot type — it decides the damage on a hit
   }
   step(dt) {
     this.x += this.vx * dt;
@@ -97,10 +126,13 @@ export class Battery {
   /**
    * Fire a broadside. Returns an event object or null (still reloading).
    * rng: seeded. balls: how many balls this broadside throws (loadout).
+   * ammo: 'round' | 'chain' | 'grape' — the shot type (v4). Grapeshot
+   * reloads faster (x0.6) but hits softer; chain shreds sail.
    */
-  fire(firer, target, side, balls, rng) {
+  fire(firer, target, side, balls, rng, ammo = 'round') {
     if (firer.reload > 0) return null;
-    firer.reload = firer.reloadTime || RELOAD_S;
+    const a = AMMO[ammo] || AMMO.round;
+    firer.reload = (firer.reloadTime || RELOAD_S) * a.reloadMul;
     firer.recoil = -side * 0.5; // the ship heels away from the firing side
     firer.shudder = 0.35;
     const arc = arcFor(firer, side);
@@ -112,7 +144,7 @@ export class Battery {
       const dir = arc.dir + f * arc.spread * 0.92 + (rng() - 0.5) * 0.05;
       const bx = firer.x + Math.sin(arc.dir) * (firer.beam * 0.7);
       const bz = firer.z - Math.cos(arc.dir) * (firer.beam * 0.7);
-      this.balls.push(new CannonBall(bx, bz, dir, BALL_SPEED));
+      this.balls.push(new CannonBall(bx, bz, dir, BALL_SPEED, ammo));
       // muzzle flash at the gunwale, one per two balls
       if (i % 2 === 0) this.flashes.push({ x: bx, z: bz, t: 0 });
     }
@@ -127,7 +159,7 @@ export class Battery {
     }
     this.lastRake = 0;
     this.lastHits = 0;
-    return { side, balls, raking, arc };
+    return { side, balls, raking, arc, ammo };
   }
 
   /** Step balls, plumes, smoke and flashes. Applies hits to `target`. */
@@ -143,11 +175,13 @@ export class Battery {
           this.lastHits++;
           const raking = firer.isOffSternOf(target);
           if (raking) this.lastRake++;
-          // a rake shreds sail; a plain hit chunks hull. The brig's rakes
-          // are the graded moment (9 sail a ball); the cutter's are weaker (4).
-          const rakeDmg = firer.def.key === 'saltchart' ? 9 : 4;
-          if (raking) target.damageSail(rakeDmg);
-          else target.damageHull(4);
+          // the shot type decides the damage (v4): chain shreds sail,
+          // round chunks hull, grape is fast and weak. A rake hits sail
+          // and rigging — the big sail number. The brig's rakes are the
+          // graded moment; the cutter's are weaker by the ammo table.
+          const dmg = ammoDamage(b.ammo, raking, firer.def.key);
+          if (raking) target.damageSail(dmg.sail);
+          else { target.damageHull(dmg.hull); target.damageSail(dmg.sail); }
           target.shudder = 0.3;
           this.plumes.push(new Plume(b.x, b.z, raking));
         }

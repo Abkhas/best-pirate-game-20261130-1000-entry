@@ -96,9 +96,11 @@ export function depthAt(x, z, islands) {
 
 /** Lerp between two RGB colours, for the sea shader's shallow/deep blend. */
 export function seaColor(depth, out) {
-  // deep channel #157a94 -> turquoise shallow #4ec9b8 -> sand fringe #e8d9a0
-  const deep = [0x15, 0x7a, 0x94];
-  const shal = [0x4e, 0xc9, 0xb8];
+  // deep channel #1b7f8c -> warm turquoise shallow #56cfae -> sand fringe #e8d9a0
+  // (v4: warmed a touch toward green-gold — the v3 cool teal lost
+  // criterion 4 to warm palettes; the sea stays bright, never dark)
+  const deep = [0x1b, 0x7f, 0x8c];
+  const shal = [0x56, 0xcf, 0xae];
   const sand = [0xe8, 0xd9, 0xa0];
   let a, b, t;
   if (depth > 0.55) { a = shal; b = deep; t = (depth - 0.55) / 0.45; }

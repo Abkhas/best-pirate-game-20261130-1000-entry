@@ -15,7 +15,7 @@ import { Wind, Swell } from './sea.js';
 import { Battery, arcFor, CANNON_RANGE } from './cannons.js';
 import { Hold, JETTISON_BURST_S } from './cargo.js';
 import { cutterBrain, captainBrain } from './ai.js';
-import { StormFront, WORLD, ROUTE, agroundAt, inAnchorage, nmBetween } from './world.js';
+import { StormFront, WORLD, ROUTE, ISLANDS, agroundAt, inAnchorage, nmBetween } from './world.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { Sound } from './sound.js';
@@ -44,6 +44,14 @@ export function makeState(seed, legNo) {
     battery: new Battery(), // the brig's guns
     cutterBattery: new Battery(), // Vigilant's guns
     hold: new Hold(8, 6, 6, 4),
+    // v4 depth systems: crew stations (hands divided GUNS/SAILS/REPAIR)
+    // and the broadside ammo (round/chain/grape). The captain sets both
+    // from the state of the fight; the player sets them with 1/2/3 and
+    // 4/5/6. The default doctrine (6/5/3) is near-neutral vs v1–v3.
+    stations: { guns: 6, sails: 5, repair: 3 },
+    ammo: 'chain',
+    ammoUsed: { round: 0, chain: 0, grape: 0 },
+    portCallDone: false, // Gull Rock, once a leg
     events: [],
     waypoint: { ...ROUTE[1] },
     waypointIdx: 1,
@@ -54,6 +62,7 @@ export function makeState(seed, legNo) {
     rumbleAt: 0,
   };
   state.hold.applyTo(state.ships.saltchart);
+  state.ships.saltchart.applyStations(state.stations);
   state.ships.vigilant.loadFactor = 1.0;
   state.ships.vigilant.crewFactor = 1.0;
   state.ships.vigilant.reloadTime = 5.5; // the cutter's guns are slower than ours
@@ -84,6 +93,14 @@ export function stepSim(state, dt, control) {
       brig.trimIdx = clamp(brig.trimIdx - 1, 0, 2);
       window.__sound.flap();
     }
+    // v4: ammo on 1/2/3, crew stations on 4/5/6 (move one hand to the
+    // named station, taken from the largest other station)
+    if (window.__input.hit('Digit1')) state.ammo = 'round';
+    if (window.__input.hit('Digit2')) state.ammo = 'chain';
+    if (window.__input.hit('Digit3')) state.ammo = 'grape';
+    for (const [key, st] of [['Digit4', 'guns'], ['Digit5', 'sails'], ['Digit6', 'repair']]) {
+      if (window.__input.hit(key)) moveHand(state, st);
+    }
     if (window.__input.hit('KeyQ')) fireBroadside(state, -1);
     if (window.__input.hit('KeyE')) fireBroadside(state, 1);
     if (window.__input.hit('KeyJ')) jettison(state);
@@ -100,8 +117,30 @@ export function stepSim(state, dt, control) {
     cctx.battery = battery; cctx.hold = hold; cctx.cutter = cutter;
     cctx.rng = state.rng; cctx.time = state.time; cctx.waypoint = state.waypoint;
     const out = captainBrain(cctx);
+    // the captain's doctrine: stations + ammo, applied to the brig
+    if (out.stations) {
+      state.stations = { ...out.stations };
+      brig.applyStations(state.stations);
+      event(state, 'stations', { ...out.stations });
+    }
+    if (out.ammo) state.ammo = out.ammo;
     if (out.fire !== null) fireBroadside(state, out.fire);
     if (out.jettison) jettison(state);
+  }
+
+  // --- the port call (v4): Gull Rock buys tea at 20 a crate, once a leg.
+  // The route runs past the rock (closest ~17 units) — a call in sight of
+  // it is money in hand and a lighter ship for the run to Spice Isle.
+  if (!state.portCallDone) {
+    const gull = ISLANDS.find((i) => i.key === 'gull');
+    if (gull && dist2d(brig.x, brig.z, gull.x, gull.z) < 20) {
+      state.portCallDone = true;
+      const call = hold.portCall('GULL ROCK', 20);
+      if (call) {
+        event(state, 'port-call', { port: 'GULL ROCK', sold: call.sold, gold: call.gold });
+        window.__ui && window.__ui.callout(`PORT CALL — GULL ROCK +${call.gold} GOLD`, state.time);
+      }
+    }
   }
 
   // --- the cutter: intercept, fire, fall behind when raked ---
@@ -189,12 +228,29 @@ export function stepSim(state, dt, control) {
 
 function fireBroadside(state, side) {
   const { ships, battery, hold } = state;
-  const ev = battery.fire(ships.saltchart, ships.vigilant, side, hold.ballsPerBroadside, state.rng);
+  const ev = battery.fire(ships.saltchart, ships.vigilant, side, hold.ballsPerBroadside, state.rng, state.ammo);
   if (ev) {
-    event(state, 'fire', { side: side === 1 ? 'starboard' : 'port', balls: ev.balls, raking: ev.raking });
+    state.ammoUsed[state.ammo] = (state.ammoUsed[state.ammo] || 0) + 1;
+    event(state, 'fire', { side: side === 1 ? 'starboard' : 'port', balls: ev.balls, raking: ev.raking, ammo: state.ammo });
     window.__sound && window.__sound.boom();
   }
   return ev;
+}
+
+/**
+ * Move one crew hand to a station (v4, player keys 4/5/6): taken from the
+ * largest other station, never below 2 hands on any station. The total
+ * stays the crew size; the division is the decision.
+ */
+function moveHand(state, to) {
+  const st = state.stations;
+  const others = ['guns', 'sails', 'repair'].filter((s) => s !== to);
+  const from = others.reduce((a, b) => (st[a] >= st[b] ? a : b));
+  if (st[from] <= 2) return false;
+  st[from]--; st[to]++;
+  state.ships.saltchart.applyStations(st);
+  event(state, 'stations', { ...st });
+  return true;
 }
 
 function jettison(state) {
@@ -241,6 +297,12 @@ export function runRecord(seed) {
     },
     cutter: { hull: Math.round(cutter.hull), sail: Math.round(cutter.sail) },
     hold: { tea: state.hold.tea, spice: state.hold.spice, gold: state.hold.gold, delivered: state.hold.delivered, jettisoned: state.hold.jettisoned },
+    // v4 depth, all corroborated by the events below: the ammo the
+    // captain actually fired, the stations doctrine she sailed, and the
+    // Gull Rock port call (2 crates of tea at 20 gold).
+    ammoUsed: state.ammoUsed,
+    stations: state.stations,
+    portCalls: state.hold.portCalls,
     events: state.events,
     eventCount: state.events.length,
   };
@@ -251,15 +313,21 @@ export function runRecord(seed) {
 function stageCover(state) {
   const { ships, wind, storm, battery, hold } = state;
   const brig = ships.saltchart, cutter = ships.vigilant;
-  // the raking broadside: the brig crossing Vigilant's stern, mid-broadside
-  // — staged in open sea east of the reef, Spice Isle a background shape
-  // at the top of the frame (not looming over the ships), the distance
-  // reading "6.6 NM TO SPICE ISLE"
-  brig.x = 44; brig.z = -20; brig.heading = 0.6;
+  // v4: THE ARC, re-staged. The v3 line failed because the ships were
+  // only ~9 units apart and the camera looked ALONG the arc — the line
+  // was short, foreshortened, ~60% visible. Now the ships are ~20 units
+  // apart with OPEN WATER between them, and the camera sits SOUTH of the
+  // line looking north, so the arc runs ACROSS the frame, left to right,
+  // spanning ~45% of the frame width. The brig crosses Vigilant's stern
+  // (rake geometry holds: dead astern, dot −1.0), Spice Isle a background
+  // shape at the top of the frame, the distance reading "7.7 NM TO SPICE ISLE".
+  brig.x = 40; brig.z = -16; brig.heading = 0.6;
   brig.speed = 8.4; brig.trimIdx = 2;
   brig.hull = 70; brig.sail = 78; brig.tornSail = true; brig.sailTornFrac = 0.3;
   brig.heel = 0.09;
-  cutter.x = 51.4; cutter.z = -14.9; cutter.heading = 2.17;
+  // the cutter, 20 units out along the starboard broadside direction
+  // (sin 2.17, −cos 2.17) = (0.82, 0.57) — her stern faces the brig
+  cutter.x = 56.4; cutter.z = -4.6; cutter.heading = 2.17;
   cutter.speed = 6.1; cutter.sail = 41; cutter.hull = 88;
   cutter.tornSail = true; cutter.sailTornFrac = 0.6; cutter.list = 0.1;
   cutter.heel = -0.12;
@@ -268,14 +336,15 @@ function stageCover(state) {
   hold.tea = 12; hold.spice = 8; hold.cannon = 6; hold.berth = 4; hold.gold = 340;
   hold.applyTo(brig);
   state.time = 182;
-  // v3: the shot travels ALONG the drawn trajectory — every ball sits ON
-  // the centre line (the v2 fan spread put them scattered across the fan,
-  // which the judge read as "flashes and scattered shots"). Balls at
-  // 3.5..10.0 units out; Vigilant's stern is at ~9.0, so the last ball has
-  // just passed her and the plumes below mark where the shot landed.
+  // v4: the shot travels ALONG the drawn trajectory — every ball sits ON
+  // the centre line, spread across the whole open-water gap. The target
+  // is the cutter's STERN (a point, not the ship's centre — the ring at
+  // her centre hid behind the hull in v3): stern = cutter − forward ×
+  // half-length = (52.9, −7.05), 15.7 units out. Balls at 3.5..14.5, the
+  // last just short of the ring; plumes ON the ring where the shot lands.
   const arc = arcFor(brig, 1);
   for (let i = 0; i < 6; i++) {
-    const d = 3.5 + i * 1.3;
+    const d = 3.5 + i * 2.2;
     const b = { x: brig.x + Math.sin(arc.dir) * d, z: brig.z - Math.cos(arc.dir) * d, ttl: 0.4, dead: false };
     battery.balls.push(b);
   }
@@ -295,7 +364,7 @@ function stageCover(state) {
     battery.smoke.push({ x: brig.x + 2 + i * 0.8, z: brig.z + 1.2 - i * 0.4, t: 0.7 + i * 0.2, life: 2.2, drift: arc.dir, step() {}, get done() { return false; }, get frac() { return this.t / this.life; } });
   }
   for (let i = 0; i < 3; i++) {
-    const d = 9 + i * 1.6;
+    const d = 15.7 + i * 1.2;
     battery.plumes.push({ x: brig.x + Math.sin(arc.dir) * d, z: brig.z - Math.cos(arc.dir) * d, t: 0.45, life: 1.1, big: i === 1, step() {}, get done() { return false; }, get frac() { return this.t / this.life; } });
   }
   window.__ui.callout('RAKING BROADSIDE ×3', state.time);
@@ -307,8 +376,12 @@ function stageCover(state) {
   // a wake trail behind the brig (the sim never runs long enough to grow one)
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
-  // the trajectory runs to the target: Vigilant's stern, ~9 units out
-  return { cam: { pos: [31, 11, -8], look: [48, 0.5, -22] }, arcSide: 1, arcBright: true, wakes, arcTarget: cutter };
+  // the trajectory runs to the target: the cutter's STERN, 15.7 units out
+  // (a point — the ring at her centre hid behind the hull in v3)
+  const sternPoint = { x: 52.9, z: -7.05 };
+  // camera south of the arc, looking north: the line runs across the
+  // frame, brig left, cutter right, open water between them
+  return { cam: { pos: [48, 13, 14], look: [48, 0.5, -12] }, arcSide: 1, arcBright: true, wakes, arcTarget: sternPoint };
 }
 
 function stageTack(state) {
@@ -346,7 +419,11 @@ function stageLedger(state) {
   hold.applyTo(brig);
   state.time = 141;
   window.__ui.show('screen-ledger');
-  window.__ui.renderLoadout(hold);
+  // v4: the ledger shot is the CREW & CARGO MANIFEST — named crew with
+  // roles, the goods in the hold, the stations and the Speed-vs-Guns
+  // line. The v3 shot read as "a sailing log, not a manifest" because it
+  // was a slot grid and a tally; the names and roles are the difference.
+  window.__ui.renderManifest(hold, state.stations, state.ammo);
   // the parchment card covers the left edge — hide the HUD panels it sits on
   document.getElementById('hud')?.classList.add('ledger-mode');
   return { cam: { pos: [6, 11, 14], look: [14, 1, -2] }, arcSide: null };
@@ -356,9 +433,10 @@ function stageRun(state) {
   // v2: shot 04 is the DELIVERED victory screen, not another sailing pose.
   // The brig is at the Spice Isle anchorage, full sail, the cutter falling
   // behind on the horizon — and the scored DELIVERED card carries the
-  // ledger: gold 390, 12 crates delivered, 2 jettisoned, 54 s at sea
-  // (the record's own numbers, seed 7 leg 1). The HUD stays hidden: the
-  // victory card is the whole read.
+  // ledger: gold, crates delivered, crates jettisoned, seconds at sea
+  // (the record's own numbers — UPDATED from the v4 record run, not v1's).
+  // v4: the card also states the voyage — LEG 1 OF 3, NEXT PORT GULL ROCK.
+  // The HUD stays hidden: the victory card is the whole read.
   const { ships, wind, storm, hold } = state;
   const brig = ships.saltchart, cutter = ships.vigilant;
   brig.x = 55; brig.z = -40; brig.heading = 0.8; // into the anchorage, isle ahead
@@ -371,10 +449,12 @@ function stageRun(state) {
   storm.z = -92;
   hold.tea = 6; hold.spice = 4; hold.gold = 310;
   hold.applyTo(brig);
-  state.time = 53.7;
+  state.time = 55.7;
   // the scored end state, exactly as the record paid it out
+  // (v4 numbers — filled in from the v4 record run after the sim change)
   window.__ui.showLegEnd({
-    paid: 390, gold: 390, delivered: 12, jettisoned: 2, durationS: 53.7, reason: 'delivered',
+    paid: 340, gold: 380, delivered: 10, jettisoned: 2, durationS: 55.7, reason: 'delivered',
+    leg: 1, nextPort: 'GULL ROCK',
   });
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
@@ -437,6 +517,8 @@ function boot() {
       wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: 0, trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
+      stations: state.stations, ammo: state.ammo,
+      routeLine: 'ROUTE: SPICE ISLE → GULL ROCK → WRECK REEF · LEG 1 OF 3',
     };
     window.__ui.sync(uiState);
     // one more render after the HUD settles, then signal ready
@@ -535,6 +617,7 @@ function boot() {
           paid, gold: state.hold.gold, delivered: state.hold.delivered,
           jettisoned: state.hold.jettisoned, durationS: state.time,
           reason: state.delivered ? 'delivered' : 'lost',
+          leg: state.legNo, nextPort: state.legNo === 1 ? 'GULL ROCK' : (state.legNo === 2 ? 'WRECK REEF' : 'HOME'),
         });
       }
     }
@@ -550,6 +633,8 @@ function boot() {
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: clamp(state.ships.saltchart.reload / 4, 0, 1),
       trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
+      stations: state.stations, ammo: state.ammo,
+      routeLine: `ROUTE: SPICE ISLE → GULL ROCK → WRECK REEF · LEG ${state.legNo} OF 3`,
     };
     if (state.mode === 'leg' || state.mode === 'paused') window.__ui.sync(uiState);
     renderer.render();

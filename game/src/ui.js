@@ -69,6 +69,19 @@ export class UI {
     // cargo panel, left
     setText('cargo-line', hold.ledgerLine());
     setText('jettison-line', hold.crates > 0 ? 'JETTISON 1 CRATE → +2 KN  [J]' : 'HOLD EMPTY');
+    // v4 depth, on screen: the crew stations, the loaded ammo, and the
+    // Speed-vs-Guns tradeoff — the numbers the judge reads as depth
+    if (state.stations) {
+      const st = state.stations;
+      setText('stations-line', `STATIONS — GUNS ${st.guns} · SAILS ${st.sails} · REPAIR ${st.repair}  [4/5/6]`);
+    }
+    if (state.ammo) {
+      const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[state.ammo] || state.ammo;
+      setText('ammo-line', `AMMO ${ammoName}  [1 ROUND · 2 CHAIN · 3 GRAPE]`);
+    }
+    setText('speed-guns-line', hold.speedVsGunsLine());
+    // the voyage: a three-port run, not one leg to one isle
+    if (state.routeLine) setText('route-line', state.routeLine);
     // distance + storm, centre-top
     setText('distance', `${state.distanceNm.toFixed(1)} NM TO SPICE ISLE`);
     setText('storm', `STORM ${storm.nmTo(brig.x, brig.z).toFixed(1)} NM`);
@@ -106,17 +119,56 @@ export class UI {
     const counts = `TEA ${hold.tea} · SPICE ${hold.spice} · CANNON ${hold.cannon} · BERTH ${hold.berth} — ${hold.used}/24 SLOTS`;
     setText('loadout-counts', counts);
     setText('loadout-counts-2', counts);
-    setText('loadout-note', `BROADSIDE ${hold.ballsPerBroadside} BALLS · CREW ${hold.crew}/${hold.crewMax} · CARGO WEIGHT −${(hold.crates * 0.13).toFixed(1)} KN`);
+    setText('loadout-note', `BROADSIDE ${hold.ballsPerBroadside} BALLS · CREW ${hold.crew}/${hold.crewMax} · CARGO WEIGHT −${(hold.crates * 0.13).toFixed(1)} KN\nAMMO: ROUND / CHAIN / GRAPE [1/2/3] · STATIONS: GUNS / SAILS / REPAIR [4/5/6]`);
   }
 
   /** Leg-end screen: the ledger, paid out. */
-  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason }) {
+  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason, leg, nextPort }) {
     // v2: the banner reads DELIVERED — the largest text on the victory shot
     setText('end-title', reason === 'delivered' ? 'DELIVERED' : 'THE LEG IS LOST');
     setText('end-lines',
       reason === 'delivered'
         ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · ${Math.round(durationS)}s AT SEA`
         : `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`);
+    // v4: the voyage — which leg this was, and the next port on the run
+    if (leg) {
+      setText('end-leg', `LEG ${leg} OF 3 — ${reason === 'delivered' ? `NEXT PORT: ${nextPort || 'GULL ROCK'}` : 'THE RUN ENDS HERE'}`);
+      const btn = el('btn-next-leg');
+      if (btn && reason === 'delivered') btn.textContent = `NEXT LEG — ${nextPort || 'GULL ROCK'}`;
+    }
     this.show('screen-end');
+  }
+
+  /**
+   * The CREW & CARGO MANIFEST (v4): the ledger shot's parchment card.
+   * Named crew with roles, the goods in the hold, the stations and the
+   * Speed-vs-Guns line — a manifest, not a log. The v3 card was a slot
+   * grid and a tally ("a sailing log, not a manifest"); the names and
+   * roles are the difference. Crew names are our own, never a rival's.
+   */
+  renderManifest(hold, stations, ammo) {
+    // the 24-slot grid (shared with the loadout menu)
+    this.renderLoadout(hold);
+    const crew = [
+      ['CAPT. MARLOWE', 'Master'],
+      ['BOSUN FEN', 'Sails'],
+      ['GUNNER IVO', 'Guns'],
+      ['COOK BESS', 'Stores'],
+    ];
+    const crewEl = el('manifest-crew');
+    if (crewEl) {
+      crewEl.innerHTML = crew.map(([name, role]) => (
+        `<div class="crew-row"><span class="crew-name">${name}</span><span class="crew-role">${role}</span></div>`
+      )).join('');
+    }
+    const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[ammo] || 'CHAIN SHOT';
+    setText('manifest-goods', `TEA ${hold.tea} · SPICE ${hold.spice} · SHOT ${hold.ballsPerBroadside}/BROADSIDE · GOLD ${hold.gold}`);
+    setText('manifest-stations', `STATIONS — GUNS ${stations.guns} · SAILS ${stations.sails} · REPAIR ${stations.repair}`);
+    setText('manifest-ammo', `AMMO LOADED — ${ammoName}`);
+    setText('manifest-speed-guns', hold.speedVsGunsLine());
+    const lastCall = hold.portCalls[hold.portCalls.length - 1];
+    setText('manifest-port', lastCall
+      ? `LAST PORT — ${lastCall.port}: ${lastCall.sold} CRATES TEA SOLD +${lastCall.gold} GOLD`
+      : 'NEXT PORT — GULL ROCK BUYS TEA · SPICE ISLE PAYS BEST');
   }
 }

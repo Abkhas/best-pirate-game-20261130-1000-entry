@@ -104,6 +104,24 @@ export class Ship {
     this.jettisonBoost = 0; // seconds of +2kn burst left after a jettison
     this.loadFactor = 1.0; // speed multiplier from cargo weight, set by cargo.js
     this.crewFactor = 1.0; // turn/repair multiplier from crew, set by cargo.js
+    this.turnFactor = 1.0; // helm bite from the SAILS station (v4)
+    this.repairFactor = 1.0; // mending rate from the REPAIR station (v4)
+  }
+
+  /**
+   * Crew stations (v4): the hands are divided between GUNS / SAILS /
+   * REPAIR, and the division is a decision with a cost. Guns hands load
+   * faster (reload 6.5 − 0.4/gun-hand, 2.5..6.5 s); sails hands bite the
+   * helm harder (turn 0.75 + 0.05/sail-hand); repair hands mend faster
+   * (0.3 + 0.2/repair-hand hull per second). The default doctrine
+   * (6 guns / 5 sails / 3 repair on a 14-hand crew) is near-neutral:
+   * reload ~4.1 s, turn 1.0, mend 0.9/s — the v1–v3 numbers.
+   */
+  applyStations(st) {
+    const guns = st.guns || 0, sails = st.sails || 0, repair = st.repair || 0;
+    this.reloadTime = clamp(6.5 - 0.4 * guns, 2.5, 6.5);
+    this.turnFactor = 0.75 + 0.05 * sails;
+    this.repairFactor = (0.3 + 0.2 * repair) / 0.8;
   }
 
   get name() { return this.def.name; }
@@ -125,7 +143,7 @@ export class Ship {
     if (this.speed < 0) this.speed = 0;
     // the helm answers at once, but only bites while the ship has way on
     const bite = clamp(this.speed / this.def.baseSpeed, 0.15, 1);
-    this.heading += this.helm * this.def.turnRate * bite * this.crewFactor * dt;
+    this.heading += this.helm * this.def.turnRate * bite * this.crewFactor * this.turnFactor * dt;
     // move: 1 knot = 0.55 world units per second
     const v = this.speed * 0.55 * dt;
     this.x += Math.sin(this.heading) * v;
@@ -158,12 +176,13 @@ export class Ship {
     return this.sail <= 0;
   }
 
-  /** Slow repair from the crew — a berth-heavy hold mends the ship mid-leg. */
+  /** Slow repair from the crew — a berth-heavy hold mends the ship mid-leg.
+      The REPAIR station sets the rate (v4): hands on repair mend faster. */
   repair(dt) {
-    const rate = 0.8 * this.crewFactor; // hull points per second
+    const rate = 0.8 * this.crewFactor * this.repairFactor; // hull points per second
     if (this.hull > 0 && this.hull < this.hullMax) this.hull = Math.min(this.hullMax, this.hull + rate * dt);
     // the crew re-rigs torn canvas too, slower than they patch the hull
-    const sailRate = 0.25 * this.crewFactor;
+    const sailRate = 0.25 * this.crewFactor * this.repairFactor;
     if (this.sail > 0 && this.sail < this.sailMax) {
       this.sail = Math.min(this.sailMax, this.sail + sailRate * dt);
       this.sailTornFrac = clamp(1 - this.sail / this.sailMax, 0, 1);

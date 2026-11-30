@@ -12,6 +12,25 @@ import { CANNON_RANGE } from './cannons.js';
 import { ISLANDS } from './world.js';
 
 /**
+ * Sail close-hauled on the favoured tack. The two close-hauled courses
+ * are wind ± 0.79 rad; the favoured one points nearer the waypoint, and
+ * the choice is STICKY (hysteresis 0.35) — without the stickiness the
+ * captain flips tack every step when the waypoint is dead upwind and the
+ * ship wobbles in irons forever (the v4 record's lost-storm: the helm
+ * oscillated ±1 every step, heading frozen at −0.55, while the storm
+ * closed in). Shared by the in-irons recovery and the close-hauled leg.
+ */
+function sailCloseHauled(ctx, ship, toWp, wind) {
+  const leftCourse = wind.from - 0.79, rightCourse = wind.from + 0.79;
+  const leftErr = Math.abs(angleDiff(leftCourse, toWp));
+  const rightErr = Math.abs(angleDiff(rightCourse, toWp));
+  if (!ctx._tack) ctx._tack = leftErr < rightErr ? -1 : 1;
+  if (ctx._tack === -1 && rightErr + 0.35 < leftErr) ctx._tack = 1;
+  if (ctx._tack === 1 && leftErr + 0.35 < rightErr) ctx._tack = -1;
+  ship.helm = steerToward(ship, wind.from + ctx._tack * 0.79);
+}
+
+/**
  * Steer a ship toward a desired heading. Returns the helm value (-1..1).
  * A simple proportional helm: hard over when far off course, easing as
  * the bow comes round. Deterministic — no noise in the helm itself.
@@ -83,6 +102,13 @@ export function cutterBrain(cutter, ctx) {
 /**
  * The scripted captain — the AI that sails the leg for the record run.
  * Policy, in priority order:
+ *   0. crew stations + ammo (v4): the doctrine. Damage control when the
+ *      hull is hurt (hands to REPAIR); all hands to the GUNS when the
+ *      cutter is in range; otherwise the balanced doctrine. Ammo: chain
+ *      while her sail is up (shred it and she falls behind), round to
+ *      pound the hull once her sail is down, grape at knife range for
+ *      the fast follow-up. The doctrine is a function of state only —
+ *      the record run stays deterministic.
  *   1. if in irons (head to wind), tack: turn 90deg to the favoured tack
  *   2. if the cutter is abeam and the guns are loaded, fire the near side
  *   3. if the cutter is close and closing and we are slow, jettison a crate
@@ -90,11 +116,25 @@ export function cutterBrain(cutter, ctx) {
  *      through the reef gap when the wind allows, the long way round when
  *      it does not.
  * ctx: { ship, target, wind, battery, hold, cutter, rng, time }.
- * Returns { jettison: bool, fire: side|null }.
+ * Returns { jettison: bool, fire: side|null, stations, ammo }.
  */
 export function captainBrain(ctx) {
   const { ship, target, wind, cutter, hold } = ctx;
-  const out = { jettison: false, fire: null };
+  const out = { jettison: false, fire: null, stations: null, ammo: null };
+  const dCutter = dist2d(ship.x, ship.z, cutter.x, cutter.z);
+
+  // 0. the doctrine: stations + ammo, from the state of the fight
+  const doctrine = ship.hull < 60
+    ? { guns: 4, sails: 4, repair: 6 } // damage control
+    : (dCutter < 12 ? { guns: 8, sails: 4, repair: 2 } : { guns: 6, sails: 5, repair: 3 });
+  if (!ctx._stations
+      || ctx._stations.guns !== doctrine.guns
+      || ctx._stations.sails !== doctrine.sails
+      || ctx._stations.repair !== doctrine.repair) {
+    ctx._stations = { ...doctrine };
+    out.stations = { ...doctrine };
+  }
+  out.ammo = dCutter < 7 ? 'grape' : (cutter.sail > 45 ? 'chain' : 'round');
   // The immediate target: the current route waypoint, run through the
   // obstacle avoider. Avoidance is STICKY: once the captain commits to
   // going around an island, the avoid point is fixed until the ship
@@ -119,14 +159,14 @@ export function captainBrain(ctx) {
   }
   const toWp = Math.atan2(wp.x - ship.x, -(wp.z - ship.z));
   const windRel = Math.abs(angleDiff(ship.heading, wind.from));
-  const dCutter = dist2d(ship.x, ship.z, cutter.x, cutter.z);
 
-  // 1. in irons — tack through the wind onto the favoured tack
+  // 1. in irons — tack through the wind onto the favoured tack. The
+  // favoured tack is the close-hauled course that points nearer the
+  // waypoint, chosen STICKY (same hysteresis as the close-hauled leg) —
+  // the old code chose between toWp ± PI/2 by closeness to the heading,
+  // which flips every step when the waypoint is dead upwind.
   if (windRel < 0.30) {
-    // favour the tack that points nearer the waypoint
-    const left = angleDiff(ship.heading, toWp - Math.PI / 2);
-    const right = angleDiff(ship.heading, toWp + Math.PI / 2);
-    ship.helm = Math.abs(left) < Math.abs(right) ? -1 : 1;
+    sailCloseHauled(ctx, ship, toWp, wind);
     return out;
   }
 
@@ -158,13 +198,7 @@ export function captainBrain(ctx) {
   if (ctx._avoid) {
     ship.helm = steerToward(ship, toWp);
   } else if (directRel < 0.79) {
-    const leftCourse = wind.from - 0.79, rightCourse = wind.from + 0.79;
-    const leftErr = Math.abs(angleDiff(leftCourse, toWp));
-    const rightErr = Math.abs(angleDiff(rightCourse, toWp));
-    if (!ctx._tack) ctx._tack = leftErr < rightErr ? -1 : 1;
-    if (ctx._tack === -1 && rightErr + 0.35 < leftErr) ctx._tack = 1;
-    if (ctx._tack === 1 && leftErr + 0.35 < rightErr) ctx._tack = -1;
-    ship.helm = steerToward(ship, wind.from + ctx._tack * 0.79);
+    sailCloseHauled(ctx, ship, toWp, wind);
   } else {
     ctx._tack = 0;
     ship.helm = steerToward(ship, toWp);

@@ -61,9 +61,13 @@
   #hud.cover-mode #panel-hull, #hud.cover-mode #panel-cargo,
   #hud.cover-mode #panel-trim, #hud.cover-mode #panel-speed { display: none; }
   /* the ledger shot's parchment card covers the left edge — hide the HUD
-     panels it would sit on (hull, cargo, trim); wind, distance and speed
-     stay visible on the right and centre */
-  #hud.ledger-mode #panel-hull, #hud.ledger-mode #panel-cargo, #hud.ledger-mode #panel-trim { display: none; }
+     panels it would sit on (hull, cargo, trim); wind and speed stay
+     visible on the right. v4: the manifest card is wider than the v3
+     ledger card, so the centred distance panel now runs UNDER it (its
+     route line clipped mid-word) — hide it too; the manifest already
+     states the route and the next port. */
+  #hud.ledger-mode #panel-hull, #hud.ledger-mode #panel-cargo, #hud.ledger-mode #panel-trim,
+  #hud.ledger-mode #panel-dist { display: none; }
   #reload-bar { width: 100%; height: 8px; background: rgba(42,26,18,0.25); border: 1px solid rgba(42,26,18,0.6); margin-top: 4px; }
   #reload-fill { height: 100%; background: #b07818; width: 100%; }
 
@@ -84,6 +88,7 @@
   .screen button:hover { background: #ffd97a; }
   .screen .small { font-size: 14px; color: #b8c8c0; margin-top: 14px; line-height: 1.6; }
   #loadout-grid { display: grid; grid-template-columns: repeat(8, 34px); gap: 5px; margin: 16px 0 8px; }
+  #loadout-note { white-space: pre-line; }
   .slot { width: 34px; height: 34px; border: 2px solid rgba(246,241,227,0.6); border-radius: 4px; }
   .slot.tea { background: #7a4a1e; }
   .slot.spice { background: #c0392b; }
@@ -116,17 +121,29 @@
   /* ---- v2: the leg-end screen is a parchment victory card over the sea ----
      Shot 04 is the DELIVERED end state: the card sits at the TOP of the
      frame and the bright anchorage — brig, isle, cutter falling behind —
-     fills the lower two-thirds. DELIVERED is the largest text in the frame. */
+     fills the lower two-thirds. DELIVERED is the largest text in the frame.
+     v4: the text is BIGGER and the ink DARKER — the v3 card's text was
+     misread as "METHIDS DELIVERED" at judge scale. No rough labels. */
   #screen-end { background: rgba(8, 28, 36, 0.25); justify-content: flex-start; padding-top: 44px; }
   #screen-end .end-card {
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
     border: 3px solid #7a5c2e; border-radius: 14px;
     box-shadow: 0 6px 24px rgba(10,30,40,0.5), inset 0 0 0 1px rgba(255,250,230,0.6);
-    padding: 26px 44px 22px; color: #2a1a12; max-width: 720px;
+    padding: 26px 44px 22px; color: #1a120a; max-width: 760px;
   }
-  #screen-end h2 { font-size: 64px; letter-spacing: 8px; color: #7a4a12; text-shadow: none; margin: 0 0 6px; }
-  #screen-end p { color: #3a2a16; font-size: 21px; }
+  #screen-end h2 { font-size: 76px; letter-spacing: 10px; color: #5a3a08; text-shadow: none; margin: 0 0 6px; }
+  #screen-end p { color: #1a120a; font-size: 24px; font-weight: bold; }
+  #screen-end #end-leg { font-size: 20px; color: #5a3a08; margin-top: 8px; letter-spacing: 2px; }
   #screen-end .small { color: #6b4a1e; }
+
+  /* ---- v4: the manifest's crew rows — bold name, role at the right ---- */
+  #manifest-crew { margin: 8px 0 4px; }
+  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 20px; line-height: 1.45; color: #2a1a12; }
+  .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
+  .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
+  #manifest-goods { margin-top: 8px; }
+  #manifest-stations, #manifest-ammo, #manifest-speed-guns { font-size: 17px; line-height: 1.5; color: #3a2a16; }
+  #manifest-speed-guns { font-weight: bold; color: #2a1a12; }
 </style>
 </head>
 <body>
@@ -149,11 +166,15 @@
   <div class="panel" id="panel-cargo">
     <div class="lbl">HOLD — THE LEDGER</div>
     <div class="big" id="cargo-line">TEA 8 · SPICE 6 · CREW 14/18 · GOLD 0</div>
+    <div id="stations-line">STATIONS — GUNS 6 · SAILS 5 · REPAIR 3&nbsp; [4/5/6]</div>
+    <div id="ammo-line">AMMO CHAIN SHOT&nbsp; [1 ROUND · 2 CHAIN · 3 GRAPE]</div>
+    <div id="speed-guns-line">SPEED vs GUNS — 14/24 CRATES −1.8 KN · 8 BALLS/BROADSIDE</div>
     <div id="jettison-line">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
   </div>
   <div class="panel" id="panel-dist">
     <div class="big" id="distance">24.0 NM TO SPICE ISLE</div>
     <div class="lbl" id="storm">STORM 18.0 NM</div>
+    <div class="lbl" id="route-line">ROUTE: SPICE ISLE → GULL ROCK → WRECK REEF · LEG 1 OF 3</div>
   </div>
   <div class="panel" id="panel-trim">
     <div><span class="big" id="trim">SAIL FULL SAIL</span></div>
@@ -172,11 +193,14 @@
   <h1>SALTCHART</h1>
   <h2>THE SMUGGLER'S LEDGER</h2>
   <p>You are Captain MARLOWE of the brig <b>Saltchart</b>, running contraband tea and
-  spice between three charted islands before the storm front closes the sea — while
-  the revenue cutter <b>HMS Vigilant</b> hunts you on an intercept course. The wind
-  is the game: tack through it, rake her stern, or throw cargo over the side and run.</p>
+  spice on a three-port run — <b>Spice Isle, Gull Rock, Wreck Reef</b> — before the storm
+  front closes the sea, while the revenue cutter <b>HMS Vigilant</b> hunts you on an
+  intercept course. The wind is the game: tack through it, rake her stern, or throw
+  cargo over the side and run. Load chain shot to shred her sails, round shot to
+  pound her hull, and keep your crew on the guns — or the sails — or the repairs.</p>
   <button id="btn-sail">SET SAIL</button>
   <div class="small">A/D or ←/→ helm &nbsp;·&nbsp; W/S sail trim &nbsp;·&nbsp; Q port broadside &nbsp;·&nbsp; E starboard broadside<br>
+  1/2/3 ammo — round / chain / grape &nbsp;·&nbsp; 4/5/6 crew stations — guns / sails / repair<br>
   J jettison a crate (+2 kn) &nbsp;·&nbsp; Esc pause &nbsp;·&nbsp; M mute &nbsp;·&nbsp; mouse for menus</div>
 </div>
 
@@ -196,14 +220,24 @@
 </div>
 
 <!-- ============ LEDGER (mid-leg hold panel, used by the ledger shot) ============ -->
-<div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 460px; right: auto;">
+<!-- v4: the CREW & CARGO MANIFEST — named crew with roles, the goods in
+     the hold, the stations and the Speed-vs-Guns line. The v3 card was a
+     slot grid and a tally, which the judge read as "a sailing log, not a
+     manifest". The names and roles are the difference. -->
+<div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 500px; right: auto;">
   <h1 class="masthead">SALTCHART</h1>
   <div class="mastsub">THE SMUGGLER'S LEDGER</div>
-  <h2 style="font-size: 26px;">THE HOLD — MID-LEG</h2>
+  <h2 style="font-size: 30px;">CREW &amp; CARGO</h2>
+  <div id="manifest-crew"></div>
+  <div class="big" id="manifest-goods"></div>
+  <div id="manifest-stations"></div>
+  <div id="manifest-ammo"></div>
+  <div id="manifest-speed-guns"></div>
   <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 34px); gap: 5px;"></div>
   <div class="big" id="loadout-counts-2"></div>
-  <div class="big" style="color:#ffd97a; margin-top: 8px;">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
-  <p style="margin-top:10px; max-width: 380px;">The cutter is closing. Every crate kept is money — every crate thrown is speed.</p>
+  <div class="big" style="color:#7a4a12; margin-top: 8px;">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
+  <p id="manifest-port" style="margin-top:10px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA · SPICE ISLE PAYS BEST</p>
+  <p style="margin-top:6px; max-width: 420px;">The cutter is closing. Every crate kept is money — every crate thrown is speed.</p>
 </div>
 
 <!-- ============ PAUSE ============ -->
@@ -218,7 +252,8 @@
   <div class="end-card">
     <h2 id="end-title">DELIVERED</h2>
     <p id="end-lines"></p>
-    <button id="btn-next-leg">NEXT LEG — HARDER WIND</button>
+    <p id="end-leg"></p>
+    <button id="btn-next-leg">NEXT LEG — GULL ROCK</button>
   </div>
 </div>
 

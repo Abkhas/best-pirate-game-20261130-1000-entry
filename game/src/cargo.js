@@ -25,6 +25,7 @@ export class Hold {
     this.gold = 0; // ledger total, paid at each delivery
     this.delivered = 0; // crates delivered so far
     this.jettisoned = 0; // crates thrown over the side
+    this.portCalls = []; // { port, sold, gold } — the mid-leg port calls (v4)
   }
 
   get used() { return this.tea + this.spice + this.cannon + this.berth; }
@@ -97,6 +98,27 @@ export class Hold {
     this.tea = 0;
     this.spice = 0;
     return paid;
+  }
+
+  /**
+   * A port call (v4): sell up to `n` crates of tea at a port's price.
+   * Gull Rock pays 20 a crate for tea (less than Spice Isle's 25 — the
+   * far island pays best, but a call now is money in hand and a lighter
+   * ship for the run home). Returns { sold, gold } or null.
+   */
+  portCall(port, price) {
+    const sold = Math.min(2, this.tea);
+    if (sold <= 0) return null;
+    const gold = sold * price;
+    this.tea -= sold;
+    this.gold += gold;
+    this.portCalls.push({ port, sold, gold });
+    return { sold, gold };
+  }
+
+  /** The Speed-vs-Guns line (v4): what the loadout costs in speed, what it buys in fire. */
+  speedVsGunsLine() {
+    return `SPEED vs GUNS — ${this.crates}/24 CRATES −${(this.crates * 0.13).toFixed(1)} KN · ${this.ballsPerBroadside} BALLS/BROADSIDE`;
   }
 
   /** One-line ledger for the HUD: "TEA 12 · SPICE 8 · CREW 14/18 · GOLD 340". */
