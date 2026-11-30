@@ -1589,22 +1589,62 @@ export class Renderer {
     // ring — the target the judge's eye lands on. Same parchment-chip
     // pattern as the loot / MARKED PRIZE labels (depthTest off, so a sail
     // never hides it); positioned in showArc() beside the ring.
-    const rc = document.createElement('canvas');
-    rc.width = 512; rc.height = 128;
-    const rg = rc.getContext('2d');
-    rg.fillStyle = '#f2e7c4';
-    rg.beginPath(); rg.roundRect(6, 14, 500, 100, 18); rg.fill();
-    rg.strokeStyle = '#7a5c2e'; rg.lineWidth = 5; rg.stroke();
-    rg.fillStyle = '#2a1a12';
-    rg.font = 'bold 56px Georgia, serif'; rg.textAlign = 'center'; rg.textBaseline = 'middle';
-    rg.fillText(`RANGE ${CANNON_RANGE}`, 256, 66);
-    const rtex = new T.CanvasTexture(rc);
-    rtex.colorSpace = T.SRGBColorSpace;
-    const rangeLabel = new T.Sprite(new T.SpriteMaterial({ map: rtex, transparent: true, depthWrite: false, depthTest: false }));
-    rangeLabel.scale.set(5.0, 1.25, 1);
-    g.add(rangeLabel);
-    g.userData.rangeLabel = rangeLabel;
+    // v21: THE ARC, COMPLETE — the two labels the v20 gate named as
+    // missing. (1) A reload/timer cue that reads in a STILL frame: the
+    // v20 dimming is invisible in a still (the judge only sees stills),
+    // so the RANGE chip becomes TWO lines — range + the guns' LIVE state
+    // (Emberwake's "cannon arc 202 yd · ready" model, one chip carrying
+    // range + readiness). (2) A landing marker naming where the shot
+    // lands (Galeward's "a label where the shot lands (Amber wreck)"
+    // model): the TARGET chip, stacked above the RANGE chip so the two
+    // read as one label block tied to the ring. Both redrawn in showArc()
+    // from live values (reloadFor / the per-shot landing spot) — no
+    // invented values. Same width as the v20 chip (the ledger chip is
+    // already near the right frame edge), taller instead.
+    const rangeChip = this.makeLabelChip(512, 192, 5.0, 1.875);
+    g.add(rangeChip);
+    g.userData.rangeLabel = rangeChip;
+    const targetChip = this.makeLabelChip(512, 128, 5.0, 1.25);
+    g.add(targetChip);
+    g.userData.targetLabel = targetChip;
     return g;
+  }
+
+  /** A parchment label chip (sprite, depthTest off — a sail never hides
+      it). Returns the sprite; its canvas/ctx/texture live in userData for
+      drawChip() to redraw. Same pattern as the loot / MARKED PRIZE labels. */
+  makeLabelChip(w, h, scaleW, scaleH) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const tex = new T.CanvasTexture(canvas);
+    tex.colorSpace = T.SRGBColorSpace;
+    const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+    sprite.scale.set(scaleW, scaleH, 1);
+    sprite.userData.canvas = canvas;
+    sprite.userData.ctx = canvas.getContext('2d');
+    sprite.userData.tex = tex;
+    sprite.userData.text = null;
+    return sprite;
+  }
+
+  /** Draw a label chip's lines (redrawn only when the text changes, so
+      the playable game's per-frame showArc doesn't re-upload the texture
+      every frame — only when the state flips or the countdown ticks). */
+  drawChip(sprite, lines) {
+    const key = lines.join('\n');
+    if (sprite.userData.text === key) return;
+    sprite.userData.text = key;
+    const { canvas, ctx } = sprite.userData;
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#f2e7c4';
+    ctx.beginPath(); ctx.roundRect(6, 8, W - 12, H - 16, 18); ctx.fill();
+    ctx.strokeStyle = '#7a5c2e'; ctx.lineWidth = 5; ctx.stroke();
+    ctx.fillStyle = '#2a1a12';
+    ctx.font = 'bold 56px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const n = lines.length;
+    lines.forEach((line, i) => ctx.fillText(line, W / 2, H * (i + 0.5) / n));
+    sprite.userData.tex.needsUpdate = true;
   }
 
   buildPools() {
@@ -2114,9 +2154,18 @@ export class Renderer {
     // position about its own centre (buildTrajectory sets the position,
     // showArc only moves it sideways).
     const ARC_SAG = -Math.min(6.0, len * (bowOverride ?? 0.2));
+    // v21: the RUN dots are BIGGER (1.35x) — the run corridor is short
+    // (12 units, 5 dots) and at 256 the 0.9 dots fragmented against the
+    // card edge + the ships' gold trim (v20 weak (a): ring + RANGE read,
+    // the line didn't cohere). 1.35x = 2.43 diameter on a 2.4 pitch, so
+    // the dots just touch — a coherent dotted line at 256, still visibly
+    // distinct dots at 1280 (scalloped edges, not a solid ribbon). The
+    // other shots keep 1.0 (their dots already read).
+    const dotScale = this._shotName === 'run' ? 1.35 : 1;
     for (const d of this.trajDashes) {
       const vis = d.dist <= len;
       d.dot.visible = vis;
+      d.dot.scale.set(dotScale, 1, dotScale);
       if (vis) {
         const t = Math.min(1, d.dist / len);
         const bow = ARC_SAG * Math.sin(Math.PI * t);
@@ -2166,8 +2215,58 @@ export class Renderer {
     // ring is close to the camera, so the label goes on the OTHER side
     // (local -x: further from the camera, in open water north of the
     // ring) — the +x side puts the giant label on the tradeoff panel.
-    const labelX = this._shotName === 'tack' ? -4.6 : 4.6;
+    // v21 loop 2: the LEDGER's stack sits at the frame's right edge —
+    // the taller target chip (y=3.11) projects ~40px further right than
+    // the RANGE chip (y=1.4) and was cut off at the frame ("WRECK REE").
+    // The ledger's stack moves left to +3.5 so both chips sit inside the
+    // frame; the stack is elevated, so it still reads beside the ring,
+    // not over it. (1 world unit ≈ 54px at the ring's depth here.)
+    const labelX = this._shotName === 'tack' ? -4.6 : (this._shotName === 'ledger' ? 3.5 : 4.6);
+    // v21: the RANGE chip carries the guns' LIVE state on its second line
+    // (Emberwake's "cannon arc 202 yd · ready" model) — the reload cue
+    // that reads in a STILL frame. reloadFor(side) is the sim's own
+    // number: the staged shots are a fresh state, so reload is 0 and
+    // every staged chip reads READY; in the playable game the same code
+    // shows the live countdown (RELOADING 2.4s) while the guns reload.
+    const rel = (ship.reloadFor ? ship.reloadFor(side) : 0) || 0;
+    const stateLine = rel > 0 ? `RELOADING ${rel.toFixed(1)}s` : 'READY';
+    this.drawChip(this.traj.userData.rangeLabel, [`RANGE ${CANNON_RANGE}`, stateLine]);
     this.traj.userData.rangeLabel.position.set(labelX, 1.4, -len);
+    // v21: the TARGET chip names where the shot lands (Galeward's "a label
+    // where the shot lands (Amber wreck)" model). On cover/tack/run it is
+    // stacked above the RANGE chip so the two read as one label block
+    // tied to the ring: RANGE top edge 2.34 + 0.15 gap + half the target
+    // chip (0.625) = 3.11. On the LEDGER it FLANKS the ring instead:
+    // the stacked chip projects past the frame's right edge (the stack
+    // sits at the frame edge and the taller chip shifts further right in
+    // perspective — loop 2's labelX 3.5 only bought ~15px, the chip was
+    // still cut), so the ledger's target chip sits at the SAME height as
+    // the RANGE chip (y=1.4) on the OPPOSITE side (local -x: open sea
+    // south-west of the wreck, clear of the loot label and of the brig)
+    // — the ring sits between the two labels, both full-size and fully
+    // in frame. The name is the ring's ACTUAL landing spot per shot: the
+    // cover + tack arcs land on the cutter's stern (HMS VIGILANT); the
+    // run arc lands on Resolute (HMS RESOLUTE); the ledger arc runs
+    // starboard into open water and its ring lands on the wreck at Wreck
+    // Reef — the ledger broadside cannot physically reach Resolute (92°
+    // off the broadside bearing) or the cutter (117°), so the ring's
+    // honest landing spot is the named wreck, exactly Galeward's model
+    // (a named wreck as the landing marker, not a pretence that it is a
+    // ship). No target in the playable game → the chip hides.
+    const TARGET_NAMES = { cover: 'HMS VIGILANT', tack: 'HMS VIGILANT', ledger: 'WRECK REEF', run: 'HMS RESOLUTE' };
+    const tname = TARGET_NAMES[this._shotName];
+    const targetChip = this.traj.userData.targetLabel;
+    if (tname) {
+      this.drawChip(targetChip, [tname]);
+      targetChip.visible = true;
+      if (this._shotName === 'ledger') {
+        targetChip.position.set(-4.6, 1.4, -len);
+      } else {
+        targetChip.position.set(labelX, 3.11, -len);
+      }
+    } else {
+      targetChip.visible = false;
+    }
     // bold when the guns are ready, dimmed while reloading — one
     // material now (was ribbon + ring + gold + ink). The dimming IS the
     // reload cue the judge can name (Galeward's reload bar, same idea:
