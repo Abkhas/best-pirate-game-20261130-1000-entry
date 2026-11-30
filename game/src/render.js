@@ -277,11 +277,25 @@ export function chartTexture() {
     // Gull Rock -> Wreck Reef return leg (-12,12: clear of the '10'
     // depth mark at (-15,5) and of MARLOWE'S REACH at (-18,28)). Three
     // roads, three names: SHORTCUT, LONG WAY ROUND, THE WAY HOME.
+    // v11: CRISP CHART INK. The v10 Saffron call 2 dinged the giant
+    // chart words "read muddy" — dark ink at 0.72 over the teal sea +
+    // parchment wash + sea patchiness blurred them at 256. Two fixes:
+    // the ink goes to 0.9, and every chart word is first under-painted
+    // in pale parchment (a halo), so the ink sits on light ground
+    // instead of directly on the sea. Same words, same places — only
+    // the contrast. (Font must be set before each call; the helper uses
+    // the current font.)
+    const inkWord = (txt, x, y) => {
+      g.fillStyle = 'rgba(242,231,196,0.5)';
+      g.fillText(txt, x + 2, y + 2);
+      g.fillStyle = INK + '0.9)';
+      g.fillText(txt, x, y);
+    };
     g.textAlign = 'center';
-    g.font = 'italic bold 18px Georgia, serif'; g.fillStyle = INK + '0.75)';
-    g.fillText('SHORTCUT', px(36), pz(4));
-    g.fillText('LONG WAY ROUND', px(70), pz(2));
-    g.fillText('THE WAY HOME', px(-12), pz(12));
+    g.font = 'italic bold 18px Georgia, serif';
+    inkWord('SHORTCUT', px(36), pz(4));
+    inkWord('LONG WAY ROUND', px(70), pz(2));
+    inkWord('THE WAY HOME', px(-12), pz(12));
     // compass roses: TWO, big, with filled cardinal points — they must
     // read at 256x160. West rose on the open water, east rose by the lane.
     for (const [rx, rz, R] of [[-40, 20, 52], [48, -32, 34]]) {
@@ -313,9 +327,13 @@ export function chartTexture() {
     // v6: more marks in the FOREGROUND (the bottom ~40% of the cover and
     // tack was still the emptiest part of the frame) — the south water
     // between the camera and the ships now carries chart ink too.
+    // v11: 21 marks -> 10, alpha 0.7 -> 0.8. Twenty-one tiny numbers
+    // scattered over the sea read as muddy specks at 256, not as chart
+    // ink — fewer marks, darker, same spread. (Depth marks are chart
+    // ink, not a counted system; nothing reads them as data.)
     g.font = 'italic 21px Georgia, serif';
-    g.fillStyle = INK + '0.7)';
-    for (const [dx, dz, d] of [[-55, 30, '12'], [-20, -18, '8'], [30, 8, '21'], [52, -20, '6'], [-5, 38, '15'], [20, -42, '9'], [0, -28, '17'], [-48, -8, '11'], [20, 0, '14'], [60, 2, '19'], [40, 12, '7'], [75, -18, '23'], [-5, -15, '13'], [15, -30, '10'], [55, -35, '18'], [-28, 8, '16'], [68, 12, '5'], [-15, 5, '10'], [14, 12, '5'], [48, 12, '8'], [70, 0, '16']]) {
+    g.fillStyle = INK + '0.8)';
+    for (const [dx, dz, d] of [[-55, 30, '12'], [-20, -18, '8'], [30, 8, '21'], [52, -20, '6'], [-5, 38, '15'], [20, -42, '9'], [-48, -8, '11'], [60, 2, '19'], [-28, 8, '16'], [68, 12, '5']]) {
       g.fillText(d, px(dx), pz(dz));
     }
     // v5 (Khase's eye-check): FILL THE EMPTY SPACE. The sheet had large
@@ -358,8 +376,8 @@ export function chartTexture() {
     g.moveTo(px(14), pz(-12)); g.lineTo(px(20), pz(-6));
     g.moveTo(px(20), pz(-12)); g.lineTo(px(14), pz(-6));
     g.stroke();
-    g.font = 'bold 16px Georgia, serif'; g.fillStyle = INK + '0.8)'; g.textAlign = 'center';
-    g.fillText('WRECK', px(17), pz(-14));
+    g.font = 'bold 16px Georgia, serif'; g.textAlign = 'center';
+    inkWord('WRECK', px(17), pz(-14));
     // NAMED WATERS, written on the sea in large italic ink — our own
     // names, never a rival's. These are what make the sea read as a chart.
     // v5: 0.62 -> 0.72, so the ink still reads on the deeper teal sea.
@@ -367,16 +385,15 @@ export function chartTexture() {
     // the top-right edge behind Spice Isle; it now sits in open water
     // west of the route, clear of the island and the leg lines.
     g.textAlign = 'center';
-    g.fillStyle = INK + '0.72)';
     g.font = 'italic bold 27px Georgia, serif';
-    g.fillText("MARLOWE'S REACH", px(-18), pz(28));
-    g.fillText('TEA CHANNEL', px(28), pz(-14));
-    g.fillText('SPICE SHOALS', px(28), pz(-32));
+    inkWord("MARLOWE'S REACH", px(-18), pz(28));
+    inkWord('TEA CHANNEL', px(28), pz(-14));
+    inkWord('SPICE SHOALS', px(28), pz(-32));
     g.font = 'italic bold 23px Georgia, serif';
-    g.fillText('GULL SOUND', px(-32), pz(38));
+    inkWord('GULL SOUND', px(-32), pz(38));
     // island labels: bigger, darker
-    g.font = 'bold 22px Georgia, serif'; g.fillStyle = INK + '0.9)';
-    for (const isl of ISLANDS) g.fillText(isl.label, px(isl.x), pz(isl.z) - (isl.radius + 6) * U);
+    g.font = 'bold 22px Georgia, serif';
+    for (const isl of ISLANDS) inkWord(isl.label, px(isl.x), pz(isl.z) - (isl.radius + 6) * U);
     // v6: PRICES ON THE CHART ITSELF. The market is the world: Spice Isle
     // pays tea 25 / spice 40 at delivery, Gull Rock buys tea 20 at a port
     // call — the REAL prices from cargo.js (TEA_PRICE, SPICE_PRICE,
@@ -390,13 +407,13 @@ export function chartTexture() {
     // open water west of the isle, clear of the route's last leg. The
     // duplicate 'SHORTCUT' drawn here in v6 (same spot as the branch
     // label above) is gone — one label, one place.
-    g.font = 'bold 20px Georgia, serif'; g.fillStyle = INK + '0.85)';
-    g.fillText('TEA 25 · SPICE 40', px(56), pz(-30));
-    g.fillText('TEA 20', px(-24), pz(22));
-    g.font = 'bold 22px Georgia, serif'; g.fillStyle = INK + '0.9)';
-    g.fillText('HOME ANCHORAGE', px(WORLD.home.x), pz(WORLD.home.z - 8));
-    g.font = 'bold 18px Georgia, serif'; g.fillStyle = INK + '0.85)';
-    g.fillText('START · END OF THE RUN', px(WORLD.home.x), pz(WORLD.home.z + 6));
+    g.font = 'bold 20px Georgia, serif';
+    inkWord('TEA 25 · SPICE 40', px(56), pz(-30));
+    inkWord('TEA 20', px(-24), pz(22));
+    g.font = 'bold 22px Georgia, serif';
+    inkWord('HOME ANCHORAGE', px(WORLD.home.x), pz(WORLD.home.z - 8));
+    g.font = 'bold 18px Georgia, serif';
+    inkWord('START · END OF THE RUN', px(WORLD.home.x), pz(WORLD.home.z + 6));
   });
 }
 

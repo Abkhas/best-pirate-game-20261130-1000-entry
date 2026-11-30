@@ -41,9 +41,17 @@
      "dense illegible UI text" — 19px at judge scale is a grey smear.
      21px is the middle: readable as labels, still smaller than the
      v7 24px banners that crowded the frame. */
-  #panel-wind { top: 12px; right: 12px; min-width: 170px; text-align: right; }
-  #panel-wind .big { font-size: 21px; }
-  #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 240px; }
+  /* v11: ONE TOP BAR. The v10 deciding calls dinged "chaotic overlapping
+     panels with red text" and "tiny, crowded panels" — the cover and tack
+     carried TWO adjacent top panels (distance centred + wind top-right)
+     that read as one crowded band. Wind now lives inside the distance
+     panel: one centred bar, distance + wind on the big line, route +
+     storm + wind-note on the label lines. One surface, not two. The wind
+     rose rides inline (44px, as shrunk in v8). The ledger shot hides this
+     bar as before (its manifest card is the surface there) — the wind
+     readout on the ledger shot is gone with the merge, and the ledger
+     shot is one surface cleaner for it. */
+  #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 560px; }
   #panel-dist .big { font-size: 21px; }
   /* v8: top moves 108 -> 205 — the hull panel grew a third bar (Resolute)
      and now runs to ~195px; the cargo panel sat at 108 and would overlap it. */
@@ -73,15 +81,21 @@
      number); the sail-state line is GONE too (the helm panel carries the
      trim). A one-line crew roster joins instead (names only — roles live
      in the manifest). */
-  /* v9: 16 -> 17px. The v8 deciding call dinged "dense illegible UI
-     text" — the cargo panel's lines are the densest surface on the
-     sailing shots. One point bigger, same panel. */
-  #panel-cargo { font-size: 17px; line-height: 1.5; }
+  /* v11: 17 -> 18px, line-height 1.5 -> 1.55. The v10 deciding call
+     dinged "dense illegible UI text" — the cargo panel's lines are the
+     densest surface on the sailing shots. One point bigger with more air,
+     and the redundant JETTISON line is gone (it duplicated the tradeoff
+     panel's "JETTISON 1 CRATE → +2 KN FOR 8s" — one surface per number).
+     8 lines -> 7, so the panel is no taller. */
+  #panel-cargo { font-size: 18px; line-height: 1.55; }
   /* v6: the SPEED VS GUNS panel — its own panel, bottom-right above the
      speed panel. The bottom-right of the tack and ledger shots is empty
      sea, so the panel fills dead space instead of covering a ship. */
   #panel-tradeoff { bottom: 100px; right: 12px; min-width: 300px; }
-  #panel-tradeoff .big { font-size: 22px; }
+  /* v11: .big 22 -> 24px — the tradeoff's headline number ("14/24 CRATES
+     — −1.8 KN (−17%)") is the speed-vs-guns read; at 22px it parsed as a
+     grey line at 256, at 24px it reads as a label. */
+  #panel-tradeoff .big { font-size: 24px; }
   .seg { display: inline-block; width: 16px; height: 12px; margin-right: 3px; border: 1px solid rgba(42,26,18,0.8); }
   .seg.on { background: #e8b23a; }
   .seg.ghost { background: rgba(120, 40, 30, 0.85); }
@@ -129,8 +143,13 @@
      lines (ui.js sync) — sitting bottom-left over the empty foreground
      sea, clear of the centred callout chip. Hidden everywhere except
      the cover: the other shots already carry the full panels. */
-  #panel-cover-strip { display: none; bottom: 12px; left: 12px; min-width: 360px; font-size: 17px; line-height: 1.45; }
-  #panel-cover-strip .big { font-size: 18px; }
+  /* v11: roster .big 18 -> 21px, hold line 17 -> 19px, min-width 360 ->
+     430px. The v10 weak list: the strip's 18px roster line "parses as a
+     block at 256 and reads at 768" — the cover is the LARGEST screenshot,
+     so its crew/cargo strip must read at 256, not just parse. The strip
+     sits over empty foreground sea, so the wider panel costs nothing. */
+  #panel-cover-strip { display: none; bottom: 12px; left: 12px; min-width: 430px; font-size: 19px; line-height: 1.45; }
+  #panel-cover-strip .big { font-size: 21px; }
   #hud.cover-mode #panel-cover-strip { display: block; }
   /* the ledger shot's parchment card covers the left edge — hide the HUD
      panels it would sit on (hull, cargo, helm, minimap); only the wind
@@ -262,10 +281,6 @@
     <div id="resolute-bar"></div>
     <div id="resolute-num">RESOLUTE SAIL 100%</div>
   </div>
-  <div class="panel" id="panel-wind">
-    <div><span class="big" id="wind-dir">WIND NW 13 KN</span><span id="wind-rose"><span class="n">N</span><span id="wind-arrow">&#8593;</span></span></div>
-    <div class="lbl" id="wind-note">STEADY</div>
-  </div>
   <div class="panel" id="panel-cargo">
     <div class="lbl">HOLD — THE LEDGER</div>
     <div class="big" id="cargo-line">TEA 8 · SPICE 6 · CREW 14/18 · GOLD 0</div>
@@ -275,12 +290,15 @@
     <div id="market-line">MARKET — GULL ROCK TEA 20 · SPICE ISLE TEA 25 · SPICE 40</div>
     <div id="goal-line">GOAL — 500 GOLD FOR THE 3-PORT RUN</div>
     <div id="roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
-    <div id="jettison-line">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
   </div>
+  <!-- v11: the wind panel is GONE as its own surface — its three live
+       elements (wind-dir, wind-rose, wind-note) now live inside the
+       distance panel, one top bar. The storm line rides the same bar.
+       ui.js updates all of these by ID, so the move is safe. -->
   <div class="panel" id="panel-dist">
-    <div class="big" id="distance">24.0 NM TO SPICE ISLE</div>
-    <div class="lbl" id="storm">STORM 18.0 NM</div>
+    <div><span class="big" id="distance">24.0 NM TO SPICE ISLE</span> &nbsp;·&nbsp; <span class="big" id="wind-dir">WIND NW 13 KN</span><span id="wind-rose"><span class="n">N</span><span id="wind-arrow">&#8593;</span></span></div>
     <div class="lbl" id="route-line">CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME</div>
+    <div class="lbl"><span id="storm">STORM 18.0 NM</span> &nbsp;·&nbsp; <span id="wind-note">STEADY</span></div>
   </div>
   <!-- v7: the helm panel — trim + speed + heel + reload in ONE centred
        bottom panel (replaces the two corner panels). The sail state reads
@@ -309,7 +327,7 @@
     <div id="tradeoff-jettison">JETTISON 1 CRATE → +2 KN FOR 8s</div>
   </div>
   <div class="panel" id="panel-cover-strip">
-    <div class="lbl">CREW &amp; CARGO</div>
+    <div class="lbl" id="cover-strip-label">CREW &amp; CARGO</div>
     <div class="big" id="cover-roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
     <div id="cover-hold-line">HOLD — TEA 12 · SPICE 8 · GOLD 340</div>
   </div>

@@ -88,9 +88,13 @@ export class UI {
     // and goods lines, in miniature, on the cover only (cover-mode CSS).
     // The D3 deciding call wanted the crew/cargo element visible in the
     // LARGEST screenshot, not relegated to a thumbnail.
-    setText('cover-roster-line', `CREW ${hold.crew}/${hold.crewMax} — MARLOWE · FEN · IVO · BESS`);
+    // v11: the roster line is just the four names now — at 21px the old
+    // "CREW 14/18 — MARLOWE · FEN · IVO · BESS" ran ~505px wide and slid
+    // UNDER the centred RAKING BROADSIDE chip (its left edge is ~440px).
+    // The live count moves to the strip's label line instead.
+    setText('cover-strip-label', `CREW & CARGO — ${hold.crew}/${hold.crewMax}`);
+    setText('cover-roster-line', 'MARLOWE · FEN · IVO · BESS');
     setText('cover-hold-line', `HOLD — ${hold.ledgerLine()}`);
-    setText('jettison-line', hold.crates > 0 ? 'JETTISON 1 CRATE → +2 KN  [J]' : 'HOLD EMPTY');
     // v4 depth, on screen: the crew stations, the loaded ammo, and the
     // Speed-vs-Guns tradeoff — the numbers the judge reads as depth
     if (state.stations) {
