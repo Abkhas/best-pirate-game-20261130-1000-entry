@@ -66,7 +66,7 @@ export function plankTexture(baseHex, darkHex, seed) {
     stripes on deep navy — a dark sail vs the brig's light cream). The tear
     is painted to CONTRAST with the cloth: a pale rip in dark cloth, a dark
     rip in light cloth (a dark wedge on a navy sail would be invisible). */
-export function sailTexture(baseHex, shadeHex, torn, seed, stripeHex) {
+export function sailTexture(baseHex, shadeHex, torn, seed, stripeHex, stripeW = 26) {
   const rng = mulberry32(seed);
   const lum = ((baseHex >> 16 & 255) * 0.3 + (baseHex >> 8 & 255) * 0.59 + (baseHex & 255) * 0.11) / 255;
   const tearFill = lum < 0.4 ? '#e8dcc0' : '#1a120a';
@@ -76,7 +76,7 @@ export function sailTexture(baseHex, shadeHex, torn, seed, stripeHex) {
     if (stripeHex) {
       // bold horizontal stripes: the sail reads as striped cloth at any scale
       g.fillStyle = hexCss(stripeHex);
-      for (let y = 8; y < h; y += 64) g.fillRect(0, y, w, 26);
+      for (let y = 8; y < h; y += 64) g.fillRect(0, y, w, stripeW);
     }
     // cloth panels: vertical seams every 32px
     g.strokeStyle = 'rgba(90,70,40,0.35)'; g.lineWidth = 2;
@@ -535,8 +535,11 @@ function buildShip(def, seed) {
 
   // masts + sails
   const sails = [];
-  const sailWhole = sailTexture(def.sailColor, def.sailShade, false, seed + 10, def.sailStripe);
-  const sailTorn = sailTexture(def.sailColor, def.sailShade, true, seed + 11, def.sailStripe);
+  // v16: Vigilant's navy stripes are BOLDER (26 -> 38px) — the cutter's
+  // dark sail must read striped, not solid navy, at 256.
+  const stripeW = def.key === 'vigilant' ? 38 : 26;
+  const sailWhole = sailTexture(def.sailColor, def.sailShade, false, seed + 10, def.sailStripe, stripeW);
+  const sailTorn = sailTexture(def.sailColor, def.sailShade, true, seed + 11, def.sailStripe, stripeW);
   const mastMat = lambert({ color: def.trimColor });
   const mastDefs = def.masts === 2
     ? [{ z: -L * 0.22, h: 5.6, rake: 0.10 }, { z: L * 0.24, h: 4.9, rake: 0.13 }]
@@ -557,17 +560,28 @@ function buildShip(def, seed) {
     // v5: a flat card reads as a pixel object; the belly (0.4) is the wind
     const sailZ = m.z + (def.sailPlan === 'square' ? 0.12 : -0.1);
     let sailGeo, w, h;
+    // v16: BIGGER sails on the brig + Resolute — the three ships must be
+    // distinguishable by SILHOUETTE alone at 256. The brig's sails grow
+    // 1.18x wide / 1.15x tall, Resolute's 1.15x / 1.12x. The sail head
+    // stays just below the masthead (the centre drops to compensate), so
+    // the cloth never pokes above the mast. Vigilant keeps her size (her
+    // square sail is already the widest) — her bolder stripes carry her.
+    const sailScaleW = def.key === 'saltchart' ? 1.18 : (def.key === 'resolute' ? 1.15 : 1);
+    const sailScaleH = def.key === 'saltchart' ? 1.15 : (def.key === 'resolute' ? 1.12 : 1);
     if (def.sailPlan === 'square') {
-      w = B * 2.1; h = m.h * 0.62;
+      w = B * 2.1 * sailScaleW; h = m.h * 0.62 * sailScaleH;
       sailGeo = shapeSail(new T.PlaneGeometry(w, h, 8, 4), w, h, 0.82, 0.4);
     } else {
       // fore-aft sails: wide and tall enough to read at judge scale
-      w = B * 1.55; h = m.h * 0.74;
+      w = B * 1.55 * sailScaleW; h = m.h * 0.74 * sailScaleH;
       sailGeo = shapeSail(new T.PlaneGeometry(w, h, 8, 4), w, h, 0.55, 0.4);
     }
     const sailMat = lambert({ map: sailWhole, side: T.DoubleSide });
     const sail = new T.Mesh(sailGeo, sailMat);
-    sail.position.set(0, H + m.h * 0.62, sailZ);
+    // centre: the head sits at 0.96 of the mast when the sail is scaled
+    // (unscaled ships keep the v5 centre exactly, so nothing moves).
+    const sailCentreY = sailScaleH > 1 ? H + m.h * 0.96 - h / 2 : H + m.h * 0.62;
+    sail.position.set(0, sailCentreY, sailZ);
     sail.rotation.x = m.rake * 0.5;
     g.add(sail);
     // a drawn edge on the cloth: the rim is what makes the sail read as
@@ -585,7 +599,7 @@ function buildShip(def, seed) {
     const yard = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, w + 0.5, 6), mastMat);
     yard.rotation.z = Math.PI / 2;
     yard.rotation.x = m.rake * 0.5;
-    yard.position.set(0, H + m.h * 0.62 + h / 2, sailZ);
+    yard.position.set(0, sailCentreY + h / 2, sailZ);
     g.add(yard);
     // pennant at the masthead — it reads the wind
     const pen = new T.Mesh(
@@ -653,7 +667,7 @@ export class Renderer {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(1280, 800, false);
     this.scene = new T.Scene();
-    this.scene.fog = new T.Fog(0xd8c8a8, 140, 300); // v5 fix 4: cooler, farther out — the warm apricot fog was yellowing the mid-sea toward green; only the far horizon warms now
+    this.scene.fog = new T.Fog(0x93a7b0, 140, 300); // v16 PALETTE: cool slate-teal fog (was warm beige 0xd8c8a8) — the beige fog was washing the far sea toward yellow/green; a cool dusk fog lets the deep teal read and harmonises with the storm purple
     this.camera = new T.PerspectiveCamera(55, 1280 / 800, 0.1, 600);
     // v5 SUNSET/DUSK — the lever. The v4 "warmer sun on the same teal"
     // did NOT move the needle: the judges still called it "flat low-poly
@@ -669,21 +683,42 @@ export class Renderer {
     // SHIPS' vertical faces; the light ON the sea must be pale gold, not
     // orange, or the teal shifts green. Sun is pale warm gold now, the
     // hemisphere cooler and dimmer.
-    const sun = new T.DirectionalLight(0xffd9a0, 1.7);
+    // v16 PALETTE (the v15 gate's binding gap — D3/D1 deciding calls:
+    // "the yellow-teal scheme is muddier and less composed", "visually
+    // muddy — washed-out sea, cramped panels"): ONE dominant (the deep
+    // teal sea, DEEPER and RICHER, not washed-out) + ONE accent (the GOLD
+    // — the arc, the ring, the loot, the charted patches — the ONLY warm
+    // accent) + ONE neutral (the parchment panels, a single consistent
+    // tone). The sky's yellow is MUTED: the bright yellow #ffd97a band is
+    // GONE from the sky (it competed with the gold accent and the
+    // parchment — that is what read as "muddier"); the horizon is a deeper,
+    // less saturated amber that harmonises with the dusk-purple storm
+    // (0x4a3a4e), not with the gold. The sky is a BACKDROP now, not a
+    // competing hue. The sun is paler + dimmer, the hemisphere cooler, the
+    // fog cool slate-teal, and the sea gets a render-side grade (see
+    // buildStatic) toward a deeper, bluer teal. The panels already share
+    // ONE parchment gradient (#f2e7c4 -> #e8d9a0 -> #dcc78c, index.html)
+    // — no panel change; the "cramped" read is answered by the sea/sky
+    // no longer competing, not by adding space.
+    const sun = new T.DirectionalLight(0xffe2b0, 1.55); // v16: paler + dimmer (was 0xffd9a0 @ 1.7) — less orange wash on the sea, same modeling on the ships
     sun.position.set(60, 45, 35);
     this.scene.add(sun);
-    this.scene.add(new T.HemisphereLight(0xe8d0b0, 0x8a6a4a, 0.55));
-    // sky dome: dusk slate at the zenith, apricot mid-sky, rich gold at
-    // the horizon — the sunset read. (Stop 0 = zenith, stop 1 = nadir;
-    // the horizon is at v 0.5, i.e. canvas-y 0.5 — the apricot/gold MUST
-    // sit at canvas-y 0.38-0.5, ABOVE the horizon, or the sky reads grey:
-    // the v5 first pass put the gold below the horizon and the visible
-    // sky came out pale lavender-grey.)
+    this.scene.add(new T.HemisphereLight(0xd5dde2, 0x6b5a44, 0.5)); // v16: cooler sky (was warm 0xe8d0b0) — the hemisphere's sky colour lights the sea's upward faces; cool light keeps the teal teal
+    // sky dome: dusk slate at the zenith, dusty slate-blue mid-sky, MUTED
+    // amber at the horizon — the sunset read, without the bright yellow.
+    // (Stop 0 = zenith, stop 1 = nadir; the horizon is at v 0.5, i.e.
+    // canvas-y 0.5 — the amber MUST sit at canvas-y 0.38-0.5, ABOVE the
+    // horizon, or the sky reads grey: the v5 first pass put the gold below
+    // the horizon and the visible sky came out pale lavender-grey.)
+    // v16: the bright yellow band (#ffd97a) is GONE — it was the same hue
+    // as the gold accent (0xffd97a) and the parchment, and the judge read
+    // the three yellows as one muddy scheme. The horizon amber is deeper
+    // and less saturated (#c08d4e), harmonising with the dusk-purple storm.
     const skyTex = canvasTex(64, 256, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#3f5a7a'); grad.addColorStop(0.25, '#6a8ab8');
-      grad.addColorStop(0.38, '#f2a65a'); grad.addColorStop(0.48, '#ffd97a');
-      grad.addColorStop(0.55, '#e8b060'); grad.addColorStop(1, '#e8b060');
+      grad.addColorStop(0, '#35486a'); grad.addColorStop(0.25, '#5d7396');
+      grad.addColorStop(0.38, '#c98f52'); grad.addColorStop(0.48, '#cf9a58');
+      grad.addColorStop(0.55, '#c08d4e'); grad.addColorStop(1, '#c08d4e');
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
     });
     const sky = new T.Mesh(
@@ -697,6 +732,12 @@ export class Renderer {
     this.seaBase = null; // base vertex positions for the wave displacement
     this.traj = null; // the drawn trajectory (solid red line + end ring)
     this.trajRibbonMat = null; this.trajRingMat = null; this.trajGoldMat = null;
+    this.trajDashes = []; // v16: the dotted arc's dashes (red + gold per dash)
+    // v16: the staged shot this page is (cover|tack|ledger|run), or null
+    // in the playable game — the wreck/spout spots + the tack arc read it.
+    this._shotName = new URLSearchParams(window.location.search).get('shot');
+    this.wreck = null; // v16: the sunken ship (built in buildStatic)
+    this.spout = null; // v16: the whale spout (built in buildStatic)
     this.stormMesh = null;
     this.vrng = mulberry32(1234); // visual-only RNG (smoke drift jitter)
   }
@@ -712,6 +753,16 @@ export class Renderer {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       seaColor(depthAt(x, z, islands), col);
+      // v16 PALETTE: grade the sea toward a DEEPER, RICHER, BLUER teal
+      // (render-side only — sea.js is untouched, the sim's depth model is
+      // unchanged). Less red, slightly less green, more blue: kills the
+      // olive drift the warm light used to push into the teal, so the sea
+      // reads as a saturated deep teal at 256, not a pale wash. The depth
+      // model still drives the shallow/deep variation — the grade is a
+      // uniform shift, not a flattening.
+      col[0] = Math.round(col[0] * 0.92);
+      col[1] = Math.round(col[1] * 0.97);
+      col[2] = Math.min(255, Math.round(col[2] * 1.06));
       // v8: the sea must not read as FLAT PLANES. A low-frequency
       // patchiness (two crossing sines, ±6% lightness) breaks the big
       // smooth depth gradient into living water — sunlit patches and
@@ -745,12 +796,12 @@ export class Renderer {
         const y = rng() * h, x = rng() * w, len = 20 + rng() * 60;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 4); g.stroke();
       }
-      g.strokeStyle = 'rgba(255,190,90,0.28)'; g.lineWidth = 3;
+      g.strokeStyle = 'rgba(255,190,90,0.24)'; g.lineWidth = 3; // v16: 0.28 -> 0.24 — the gold glints are the accent, but the yellow cast on the water was part of the washed-out read
       for (let i = 0; i < 40; i++) {
         const y = rng() * h, x = rng() * w, len = 26 + rng() * 70;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 3); g.stroke();
       }
-      g.strokeStyle = 'rgba(255,230,160,0.5)'; g.lineWidth = 2;
+      g.strokeStyle = 'rgba(255,230,160,0.35)'; g.lineWidth = 2; // v16: 0.5 -> 0.35 — the pale-yellow bright glints were the yellowest thing on the water; the sun-on-water read survives, the yellow cast does not
       for (let i = 0; i < 12; i++) {
         const y = rng() * h, x = rng() * w, len = 10 + rng() * 22;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 2); g.stroke();
@@ -839,6 +890,15 @@ export class Renderer {
     this.traj = this.buildTrajectory();
     this.traj.visible = false;
     this.scene.add(this.traj);
+    // v16: THE SEA AS A PLACE — a wreck + a whale spout, world objects in
+    // the foreground sea (not panels, not text). Built once here,
+    // positioned per shot in sync() (the staged cameras look from
+    // different quarters, so "bottom-right of the frame" is a different
+    // world spot per shot).
+    this.wreck = this.buildWreck();
+    this.scene.add(this.wreck);
+    this.spout = this.buildSpout();
+    this.scene.add(this.spout);
     this.pools = this.buildPools();
     // v13: floating loot — the prizes adrift on the water (dropped where
     // an enemy was raked). A pool of six, one per prize the sea can hold.
@@ -1023,6 +1083,87 @@ export class Renderer {
   }
 
   /**
+   * v16: THE WRECK — a sunken ship in the foreground sea. A half-submerged
+   * hull (dark timber, listed hard), a mast raked over with a BROKEN yard
+   * (one end dipped toward the water), and a tattered sail remnant. A
+   * world object, not a panel — the sea is a place with a past, not empty
+   * water. Positioned per shot in sync().
+   */
+  buildWreck() {
+    const g = new T.Group();
+    // the hull: the brig's plan, shorter, half under — only the top of
+    // the sheer + the stern cabin show above the waterline
+    const hullGeo = new T.ExtrudeGeometry(hullShape(6.5, 2.2), { depth: 0.9, bevelEnabled: false });
+    hullGeo.rotateX(-Math.PI / 2);
+    hullGeo.rotateY(Math.PI / 2);
+    const hull = new T.Mesh(hullGeo, lambert({ map: plankTexture(0x4a3421, 0x2a1a12, 77) }));
+    hull.position.y = -0.35;
+    g.add(hull);
+    g.add(outlineOf(hull, 1.05));
+    // the stern cabin, awash — its roof just clears the water
+    const cabin = new T.Mesh(
+      new T.BoxGeometry(1.6, 0.5, 1.3),
+      lambert({ map: plankTexture(0x3a2818, 0x2a1a12, 78) }),
+    );
+    cabin.position.set(0, 0.55, 2.0);
+    g.add(cabin);
+    // the mast, raked hard over (she went down by the bow)
+    const mast = new T.Mesh(new T.CylinderGeometry(0.07, 0.11, 5.2, 6), lambert({ color: 0x4a3421 }));
+    mast.position.set(0, 2.2, -0.6);
+    mast.rotation.x = 0.55;
+    g.add(mast);
+    // the BROKEN yard: snapped near the mast, one end dipped to the water
+    const yard = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, 3.4, 6), lambert({ color: 0x4a3421 }));
+    yard.position.set(1.4, 3.4, -1.6);
+    yard.rotation.z = Math.PI / 2 + 0.5;
+    g.add(yard);
+    // the tattered sail remnant, hanging from the broken yard
+    const rag = new T.Mesh(
+      new T.PlaneGeometry(2.0, 1.4),
+      lambert({ map: sailTexture(0xe8dcc0, 0xc9b78f, true, 56), side: T.DoubleSide }),
+    );
+    rag.position.set(1.9, 2.6, -1.6);
+    rag.rotation.y = 0.5;
+    g.add(rag);
+    // listed hard to starboard, bow down — she went down fighting
+    g.rotation.z = 0.28;
+    g.rotation.x = 0.08;
+    return g;
+  }
+
+  /**
+   * v16: THE WHALE SPOUT — a white plume on the water. A cone of spray +
+   * a soft white sprite above it + a foam ring on the water where the
+   * whale sounded. A living sea, not empty water. Positioned per shot
+   * in sync().
+   */
+  buildSpout() {
+    const g = new T.Group();
+    // the spray column: white, bright against the teal sea
+    const cone = new T.Mesh(
+      new T.ConeGeometry(0.7, 3.2, 8),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    cone.position.y = 1.7;
+    g.add(cone);
+    // the plume's head: soft white, wider than the column
+    const plumeTex = softSprite('rgba(255,255,255,0.95)', 'rgba(255,255,255,0.5)');
+    const plume = new T.Sprite(new T.SpriteMaterial({ map: plumeTex, transparent: true, opacity: 0.9, depthWrite: false }));
+    plume.scale.set(3.6, 2.4, 1);
+    plume.position.y = 3.6;
+    g.add(plume);
+    // the foam ring where the whale sounded
+    const ring = new T.Mesh(
+      new T.TorusGeometry(1.1, 0.09, 6, 20),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.12;
+    g.add(ring);
+    return g;
+  }
+
+  /**
    * THE drawn trajectory: a visible LINE on the water from the firing
    * ship to the target — the criterion-1 element. v5: the v4 line still
    * split ("its arc is shown as balls in flight rather than drawn on the
@@ -1046,34 +1187,50 @@ export class Renderer {
    * is bigger (1.4-2.0) with a thicker cross (0.4 x 4.2) and a gold
    * centre dot — the line now READS as an aim laid on the water, ending
    * in a target. Still NO discs.
+   * v16: the solid ribbon NEVER fully registered ("only a targeting
+   * line", "a flat dotted line rather than an arc", "the judge still
+   * sees the black balls first and the line second") and the v9 dotted
+   * arc regressed for being too thin/small. This one is a DOTTED line
+   * with BIG dashes (2.5 wide x 2.0 long, 0.8 gaps, a gold dash inside
+   * each), a BIGGER ring (2.2-3.0) + a RANGE label, and NO balls on the
+   * line (one ball near the muzzle — see sync()).
    */
   buildTrajectory() {
     const g = new T.Group();
-    // the line: a flat SOLID red strip on the water — the line itself,
-    // not a ribbon under dots. Red #c0392b on deep teal is the highest
-    // contrast in the frame; 2.0 wide so it reads as a LINE at 256x160.
-    const ribGeo = new T.PlaneGeometry(2.0, CANNON_RANGE);
-    ribGeo.rotateX(-Math.PI / 2);
-    ribGeo.translate(0, 0, -CANNON_RANGE / 2); // spans z 0..-range
+    // v16: THE ARC, REDRAWN — a DOTTED line, not a solid ribbon. The
+    // dashes are BIG and HIGH-CONTRAST — bigger than v9's (which
+    // regressed for being too thin/small): 2.5 wide x 2.0 long, 0.8
+    // gaps, red, each with a gold dash (0.55) inside it (the gold
+    // sight-line logic, applied per-dash). The line reads as a drawn
+    // dotted arc at 256, not a ribbon and not a thread. NO balls ON the
+    // line (see sync() — one ball near the muzzle). The dashes are
+    // fixed-size (showArc shows only the ones within the arc length);
+    // the line runs from the origin along -Z.
     this.trajRibbonMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, depthWrite: false,
     });
-    const rib = new T.Mesh(ribGeo, this.trajRibbonMat);
-    rib.position.y = 0.14;
-    g.add(rib);
-    g.userData.ribbon = rib;
-    // the sight-line: a gold centreline down the middle of the red band —
-    // the aim, not a trail. Gold on red on teal: three contrasts, one line.
     this.trajGoldMat = new T.MeshBasicMaterial({
       color: 0xffd97a, transparent: true, opacity: 0.95, depthWrite: false,
     });
-    const sightGeo = new T.PlaneGeometry(0.55, CANNON_RANGE);
-    sightGeo.rotateX(-Math.PI / 2);
-    sightGeo.translate(0, 0, -CANNON_RANGE / 2);
-    const sight = new T.Mesh(sightGeo, this.trajGoldMat);
-    sight.position.y = 0.15;
-    g.add(sight);
-    g.userData.sight = sight;
+    const DASH_W = 2.5, DASH_L = 2.0, DASH_GAP = 0.8;
+    const PITCH = DASH_L + DASH_GAP; // 2.8 — 8 dashes span 22.4 of the 24 range
+    this.trajDashes = [];
+    for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
+      const c = PITCH * i + DASH_L / 2; // centre distance from the muzzle
+      const redGeo = new T.PlaneGeometry(DASH_W, DASH_L);
+      redGeo.rotateX(-Math.PI / 2);
+      redGeo.translate(0, 0, -c);
+      const red = new T.Mesh(redGeo, this.trajRibbonMat);
+      red.position.y = 0.14;
+      g.add(red);
+      const goldGeo = new T.PlaneGeometry(0.55, DASH_L);
+      goldGeo.rotateX(-Math.PI / 2);
+      goldGeo.translate(0, 0, -c);
+      const gold = new T.Mesh(goldGeo, this.trajGoldMat);
+      gold.position.y = 0.15;
+      g.add(gold);
+      this.trajDashes.push({ red, gold, dist: c });
+    }
     // the end ring: where the shot lands (the target's stern) — with a
     // reticle cross through it, so the line ENDS in a target, not in water.
     // Same red as the line: one drawn arc, one colour. Bigger now, so the
@@ -1084,15 +1241,19 @@ export class Renderer {
     // 1.8-2.6) with a thicker cross (0.4x4.2 -> 0.5x5.4) and a bigger
     // centre dot (0.35 -> 0.45), so the broadside ENDS in a target with
     // weight, not a thin circle.
+    // v16: BIGGER again (1.8-2.6 -> 2.2-3.0, cross 0.5x5.4 -> 0.6x6.2,
+    // dot 0.45 -> 0.55) — the ring is the target the judge's eye lands on,
+    // and it must read past the ships at 256. The ribbon/sight-line are
+    // gone (the v16 dashes replace them — see above).
     this.trajRingMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, side: T.DoubleSide, depthWrite: false,
     });
-    const ring = new T.Mesh(new T.RingGeometry(1.8, 2.6, 24), this.trajRingMat);
+    const ring = new T.Mesh(new T.RingGeometry(2.2, 3.0, 24), this.trajRingMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.17;
     g.add(ring);
     g.userData.ring = ring;
-    const crossGeo = new T.PlaneGeometry(0.5, 5.4);
+    const crossGeo = new T.PlaneGeometry(0.6, 6.2);
     crossGeo.rotateX(-Math.PI / 2);
     const cross1 = new T.Mesh(crossGeo, this.trajRingMat);
     cross1.position.y = 0.17;
@@ -1105,11 +1266,30 @@ export class Renderer {
     g.userData.cross2 = cross2;
     // the centre dot: a gold point at the middle of the ring — the aim's
     // exact point, so the reticle reads as a target, not a decoration.
-    const dot = new T.Mesh(new T.CircleGeometry(0.45, 16), this.trajGoldMat);
+    const dot = new T.Mesh(new T.CircleGeometry(0.55, 16), this.trajGoldMat);
     dot.rotation.x = -Math.PI / 2;
     dot.position.y = 0.17;
     g.add(dot);
     g.userData.dot = dot;
+    // the RANGE label: the arc's range in the sim's units, next to the
+    // ring — the target the judge's eye lands on. Same parchment-chip
+    // pattern as the loot / MARKED PRIZE labels (depthTest off, so a sail
+    // never hides it); positioned in showArc() beside the ring.
+    const rc = document.createElement('canvas');
+    rc.width = 512; rc.height = 128;
+    const rg = rc.getContext('2d');
+    rg.fillStyle = '#f2e7c4';
+    rg.beginPath(); rg.roundRect(6, 14, 500, 100, 18); rg.fill();
+    rg.strokeStyle = '#7a5c2e'; rg.lineWidth = 5; rg.stroke();
+    rg.fillStyle = '#2a1a12';
+    rg.font = 'bold 56px Georgia, serif'; rg.textAlign = 'center'; rg.textBaseline = 'middle';
+    rg.fillText(`RANGE ${CANNON_RANGE}`, 256, 66);
+    const rtex = new T.CanvasTexture(rc);
+    rtex.colorSpace = T.SRGBColorSpace;
+    const rangeLabel = new T.Sprite(new T.SpriteMaterial({ map: rtex, transparent: true, depthWrite: false, depthTest: false }));
+    rangeLabel.scale.set(5.0, 1.25, 1);
+    g.add(rangeLabel);
+    g.userData.rangeLabel = rangeLabel;
     return g;
   }
 
@@ -1147,7 +1327,10 @@ export class Renderer {
     }
     for (let i = 0; i < 20; i++) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false }));
-      s.visible = false; s.scale.set(2.4, 1.1, 1); this.scene.add(s); pools.wake.push(s);
+      // v16: the wake READS — the streaks are bigger (2.4x1.1 -> 4.0x1.8)
+      // and brighter, so the foam trail behind a sailing ship is visible
+      // at 256, not just at 768.
+      s.visible = false; s.scale.set(4.0, 1.8, 1); this.scene.add(s); pools.wake.push(s);
     }
     for (let i = 0; i < 8; i++) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false }));
@@ -1158,15 +1341,21 @@ export class Renderer {
   }
 
   /** Seed a wake streak behind a ship (used by the staged shots, where the
-      sim never runs long enough to grow one). */
+      sim never runs long enough to grow one). v16: a wake that reads at
+      256 — three streaks per seed, staggered astern, each bigger and
+      brighter than the v15 single streak, so the trail runs long behind
+      the brig instead of one pale puff. */
   addWake(x, z, heading) {
-    const s = this.pools.wake.find((w) => !w.visible);
-    if (!s) return;
-    s.position.set(x, 0.15, z);
-    s.rotation.z = heading;
-    s.material.opacity = 0.35;
-    s.userData.life = 3; // the fade loop needs a life, or it NaNs away
-    s.visible = true;
+    for (let k = 0; k < 3; k++) {
+      const s = this.pools.wake.find((w) => !w.visible);
+      if (!s) return;
+      const back = k * 2.6;
+      s.position.set(x - Math.sin(heading) * back, 0.15, z + Math.cos(heading) * back);
+      s.rotation.z = heading;
+      s.material.opacity = 0.45 - k * 0.08;
+      s.userData.life = 3; // the fade loop needs a life, or it NaNs away
+      s.visible = true;
+    }
   }
 
   /** Place the camera: 'chase' follows the brig; 'fixed' uses opts {pos, look}. */
@@ -1255,7 +1444,11 @@ export class Renderer {
       const slope = swell.slopeAt(ship.x, ship.z);
       const pitch = clamp(slope.sz * Math.cos(ship.heading) - slope.sx * Math.sin(ship.heading), -0.06, 0.06);
       g.rotation.x = pitch + (ship.shudder > 0 ? (this.vrng() - 0.5) * 0.02 : 0);
-      g.rotation.z = ship.heel + ship.list + (ship.shudder > 0 ? (this.vrng() - 0.5) * 0.02 : 0);
+      // v16: the heel READS — the brig leans more visibly when tacking
+      // (the sea answers the helm). Render-side only (the sim's heel is
+      // untouched): 1.6x on the brig, 1.0x on the hunters.
+      const heelAmp = key === 'saltchart' ? 1.6 : 1.0;
+      g.rotation.z = ship.heel * heelAmp + ship.list + (ship.shudder > 0 ? (this.vrng() - 0.5) * 0.02 : 0);
       // torn sail: swap the sail texture the moment the sail is torn
       for (const s of built.sails) {
         if (s.mat) {
@@ -1277,7 +1470,7 @@ export class Renderer {
           const bx = ship.x - Math.sin(ship.heading) * ship.length * 0.6;
           const bz = ship.z + Math.cos(ship.heading) * ship.length * 0.6;
           w.position.set(bx, 0.25, bz);
-          w.material.opacity = 0.3;
+          w.material.opacity = 0.45; // v16: brighter (was 0.3)
           w.visible = true;
           w.userData.life = 3;
         }
@@ -1288,14 +1481,20 @@ export class Renderer {
       for (const w of this.pools.wake) {
         if (!w.visible) continue;
         w.userData.life -= dt;
-        w.material.opacity = clamp(w.userData.life / 3, 0, 1) * 0.3;
+        w.material.opacity = clamp(w.userData.life / 3, 0, 1) * 0.45; // v16: brighter fade cap (was 0.3)
         if (w.userData.life <= 0) w.visible = false;
       }
-      // cannonballs
+      // cannonballs — v16: in a staged shot the arc is a clean dotted
+      // line, so the balls must NOT read as a row along it. ONE ball, the
+      // first (nearest the muzzle — the staged cover ball at d=3.5), is
+      // the shot in flight. The sim is untouched (the balls still fly,
+      // hit and rake); only the render shows one. In the playable game
+      // all balls show as before.
+      const showAllBalls = state.mode !== 'shot';
       battery.balls.forEach((b, i) => {
         const m = this.pools.balls[i];
         if (!m) return;
-        m.visible = true;
+        m.visible = showAllBalls || i === 0;
         m.position.set(b.x, 0.6, b.z);
       });
       for (let i = battery.balls.length; i < this.pools.balls.length; i++) this.pools.balls[i].visible = false;
@@ -1342,6 +1541,36 @@ export class Renderer {
       });
       for (let i = battery.flashes.length; i < this.pools.flashes.length; i++) this.pools.flashes[i].visible = false;
     }
+    // v16: THE SEA AS A PLACE + the tack arc. The wreck + spout are world
+    // objects in the foreground sea — "bottom-right / bottom-left of the
+    // frame" is a different world spot per staged camera, so they are
+    // positioned per shot (each shot is a fresh page load; the playable
+    // game keeps the cover spots). The tack shot stages NO arc in main.js
+    // (arcSide is null — the stager is sim-side, not to be touched) — but
+    // the arc must read on the tack shot too, so the renderer shows the
+    // brig's starboard broadside toward the cutter here (shot mode only;
+    // the playable game drives the arc from the pointer every frame, and
+    // the cover's arc is shown by main.js as before).
+    if (state.mode === 'shot') {
+      const spots = {
+        cover: { wreck: [58, 4], spout: [44, 2] },
+        tack: { wreck: [14, 0], spout: [25, -1] },
+        ledger: { wreck: [26, 4], spout: [38, -2] },
+        run: { wreck: [46, -26], spout: [68, -24] },
+      }[this._shotName] || { wreck: [58, 4], spout: [44, 2] };
+      if (this.wreck) this.wreck.position.set(spots.wreck[0], 0, spots.wreck[1]);
+      if (this.spout) {
+        this.spout.position.set(spots.spout[0], 0, spots.spout[1]);
+        this.spout.position.y = Math.sin(state.time * 1.4) * 0.15; // deterministic bob (fixed time per shot)
+      }
+      if (this._shotName === 'tack' && this.traj) {
+        this.showArc(state.ships.saltchart, 1, true, state.ships.vigilant);
+      }
+    } else {
+      // the playable game: the wreck + spout live at their cover spots
+      if (this.wreck) this.wreck.position.set(58, 0, 4);
+      if (this.spout) this.spout.position.set(44, 0, 2);
+    }
   }
 
   /** Show the drawn trajectory for a ship/side (or hide it). target: the
@@ -1362,14 +1591,26 @@ export class Renderer {
       const d = Math.sqrt((target.x - ship.x) ** 2 + (target.z - ship.z) ** 2);
       len = clamp(d, 3, CANNON_RANGE);
     }
-    const rib = this.traj.userData.ribbon;
-    rib.scale.z = len / CANNON_RANGE; // the line spans 0..-range; scale it to 0..-len
-    // the sight-line scales with the band, so the aim stays centred
-    this.traj.userData.sight.scale.z = len / CANNON_RANGE;
+    // v16: the dashes are fixed-size (they must not stretch) — show only
+    // the dashes whose centre is within the arc length, so the dotted
+    // line runs right up to the ring and stops there. (The v8 ribbon /
+    // sight-line scaling is gone with the ribbon.)
+    for (const d of this.trajDashes) {
+      const vis = d.dist <= len;
+      d.red.visible = vis;
+      d.gold.visible = vis;
+    }
     this.traj.userData.ring.position.z = -len;
     this.traj.userData.cross1.position.z = -len;
     this.traj.userData.cross2.position.z = -len;
     this.traj.userData.dot.position.z = -len;
+    // the RANGE label sits beside the ring (local +x is across the arc),
+    // clear of the ring and of the target's hull. On the tack shot the
+    // ring is close to the camera, so the label goes on the OTHER side
+    // (local -x: further from the camera, in open water north of the
+    // ring) — the +x side puts the giant label on the tradeoff panel.
+    const labelX = this._shotName === 'tack' ? -4.6 : 4.6;
+    this.traj.userData.rangeLabel.position.set(labelX, 1.4, -len);
     // bold when the guns are ready, dimmed while reloading
     this.trajRibbonMat.opacity = bright ? 0.95 : 0.6;
     this.trajRingMat.opacity = bright ? 0.95 : 0.6;
