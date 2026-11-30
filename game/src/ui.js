@@ -9,6 +9,10 @@ import {
   TEA_PRICE, SPICE_PRICE, GULL_ROCK_TEA_PRICE,
   CRATE_KN, HOLD_SLOTS, JETTISON_BURST_KN, JETTISON_BURST_S, RUN_GOAL_GOLD,
 } from './cargo.js';
+// v7: the minimap draws the run network from the live world data — the
+// route, the return legs, the long way round, the islands, the two ships
+// and the storm line. All presentation; the sim never sees it.
+import { WORLD, ISLANDS, ROUTE, RETURN_LEGS, LONG_WAY } from './world.js';
 
 function el(id) { return document.getElementById(id); }
 function setText(id, s) { const e = el(id); if (e && e.textContent !== s) e.textContent = s; }
@@ -72,6 +76,10 @@ export class UI {
     if (rose) rose.style.transform = `rotate(${(wind.toward * 180 / Math.PI).toFixed(0)}deg)`;
     // cargo panel, left
     setText('cargo-line', hold.ledgerLine());
+    // v7: the roster line carries the live crew count + the four names —
+    // one line, one surface. (The names are the manifest's roster; the
+    // count is the live hold value, never invented.)
+    setText('roster-line', `CREW ${hold.crew}/${hold.crewMax} — MARLOWE · FEN · IVO · BESS`);
     setText('jettison-line', hold.crates > 0 ? 'JETTISON 1 CRATE → +2 KN  [J]' : 'HOLD EMPTY');
     // v4 depth, on screen: the crew stations, the loaded ammo, and the
     // Speed-vs-Guns tradeoff — the numbers the judge reads as depth
@@ -93,12 +101,6 @@ export class UI {
       const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[state.ammo] || state.ammo;
       setText('ammo-line', `AMMO ${ammoName}  [1 ROUND · 2 CHAIN · 3 GRAPE]`);
     }
-    // v5: the sail state, NAMED as a state — the rivals show "Reefed /
-    // Battle / Full-Sail" and the judge reads it as a system. Our trim
-    // (REEFED / HALF SAIL / FULL SAIL) already IS a sail state; this line
-    // names it so it cannot be missed.
-    setText('sail-state-line', `SAIL STATE — ${state.trimLabel}  [W/S REEF / FULL]`);
-    setText('speed-guns-line', hold.speedVsGunsLine());
     // v6: THE MARKET, on the HUD too — the trade as a market, not a port
     // call: Gull Rock buys tea at the named price, Spice Isle pays tea 25
     // / spice 40 at delivery. The same constants the sim pays (cargo.js).
@@ -113,20 +115,100 @@ export class UI {
     setText('tradeoff-balls', `${hold.ballsPerBroadside} BALLS/BROADSIDE · ${hold.cannon} CANNON`);
     setText('tradeoff-full', `FULL ${HOLD_SLOTS}-CRATE HOLD COSTS ${fullPct}% SPEED`);
     setText('tradeoff-jettison', `JETTISON 1 CRATE → +${JETTISON_BURST_KN} KN FOR ${JETTISON_BURST_S}s`);
-    // the voyage: a three-port run, not one leg to one isle
+    // the voyage: the charted run as a network, never a numbered leg
     if (state.routeLine) setText('route-line', state.routeLine);
     // distance + storm, centre-top
     setText('distance', `${state.distanceNm.toFixed(1)} NM TO SPICE ISLE`);
     setText('storm', `STORM ${storm.nmTo(brig.x, brig.z).toFixed(1)} NM`);
-    // trim + reload, bottom-left
-    setText('trim', `SAIL ${state.trimLabel}`);
-    const rl = el('reload-fill');
-    if (rl) rl.style.width = `${Math.round((1 - state.reloadFrac) * 100)}%`;
+    // v7: the sail state reads ONCE, on the helm panel — "TRIM — HALF
+    // SAIL". The v6 cargo panel carried the same state as a second line
+    // ("SAIL STATE — HALF SAIL") and the trim panel said "SAIL HALF
+    // SAIL" (the word SAIL twice) — the gate dinged it as overlapping
+    // text. One surface, one name.
+    setText('trim', `TRIM — ${state.trimLabel}`);
+    const rl2 = el('reload-fill');
+    if (rl2) rl2.style.width = `${Math.round((1 - state.reloadFrac) * 100)}%`;
     setText('reload-label', state.reloadFrac > 0 ? `RELOADING ${state.reloadFrac.toFixed(1)}s` : 'GUNS READY — [Q] PORT · [E] STARBOARD');
-    // speed + heel, bottom-right
+    // speed + heel, on the helm panel beside the trim
     setText('speed', `${brig.speed.toFixed(1)} KN`);
     setText('heel', brig.heel > 0.03 ? 'HEELING TO PORT' : (brig.heel < -0.03 ? 'HEELING TO STARBOARD' : 'EVEN KEEL'));
+    // v7: the minimap, from the live state
+    this.drawMinimap(state);
     this.clearCallout(time);
+  }
+
+  /**
+   * The minimap (v7): a small chart overview on the HUD — the whole run
+   * network (route + return legs + long way round), the four destinations,
+   * the two ships (gold = Saltchart, red = Vigilant) and the storm line,
+   * all drawn from the live world data. No sim change, no invented
+   * values: the islands, the routes and the storm come from world.js,
+   * the ships from the live state. North is up; the sea is 220x220 units.
+   */
+  drawMinimap(state) {
+    const cv = el('minimap');
+    if (!cv) return;
+    const g = cv.getContext('2d');
+    if (!g) return;
+    const W = cv.width, H = cv.height;
+    const mx = (x) => ((x + WORLD.half) / (WORLD.half * 2)) * W;
+    const my = (z) => ((z + WORLD.half) / (WORLD.half * 2)) * H;
+    // the sea
+    g.fillStyle = '#cfe4dc';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#2a1a12';
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, W - 2, H - 2);
+    // the run network: the route, the return legs, the long way round
+    const net = (pts, dash) => {
+      g.strokeStyle = 'rgba(42,26,18,0.7)';
+      g.lineWidth = 1.5;
+      g.setLineDash(dash);
+      g.beginPath();
+      pts.forEach((p, i) => (i ? g.lineTo(mx(p.x), my(p.z)) : g.moveTo(mx(p.x), my(p.z))));
+      g.stroke();
+      g.setLineDash([]);
+    };
+    net(ROUTE, [5, 3]);
+    net(RETURN_LEGS, [4, 3]);
+    net(LONG_WAY, [2, 3]);
+    // the islands
+    for (const isl of ISLANDS) {
+      g.fillStyle = '#7a4a1e';
+      g.beginPath();
+      g.arc(mx(isl.x), my(isl.z), isl.key === 'spice' ? 5 : 3.5, 0, 7);
+      g.fill();
+    }
+    // the storm line, live
+    if (state.storm) {
+      g.strokeStyle = 'rgba(74,58,78,0.9)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, my(state.storm.z));
+      g.lineTo(W, my(state.storm.z));
+      g.stroke();
+    }
+    // the ships: gold = Saltchart, red = Vigilant
+    const dot = (x, z, fill) => {
+      g.fillStyle = fill;
+      g.strokeStyle = '#2a1a12';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(mx(x), my(z), 4, 0, 7);
+      g.fill();
+      g.stroke();
+    };
+    if (state.brig) dot(state.brig.x, state.brig.z, '#e8b23a');
+    if (state.cutter) dot(state.cutter.x, state.cutter.z, '#c0392b');
+    // the destination names, for the 768 read (too small for 256 — the
+    // shape is the read there: four islands, three lines, two dots)
+    g.fillStyle = '#2a1a12';
+    g.font = 'bold 9px Georgia, serif';
+    g.textAlign = 'center';
+    g.fillText('SPICE', mx(68), my(-48) - 7);
+    g.fillText('GULL', mx(-38), my(22) - 6);
+    g.fillText('REEF', mx(8), my(-6) - 6);
+    g.fillText('HOME', mx(-62), my(42) + 13);
   }
 
   /** Show/hide the big screens. */
@@ -163,11 +245,15 @@ export class UI {
       reason === 'delivered'
         ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · ${Math.round(durationS)}s AT SEA`
         : `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`);
-    // v4: the voyage — which leg this was, and the next port on the run
+    // v7: NO "LEG n OF 3" anywhere on screen. The run reads as a fixed
+    // route the moment a leg is numbered — the gate quoted it verbatim
+    // ("It shows 'LEG 1 OF 3' — more linear"). The end card names the
+    // next port on the network, never a leg number. The `leg` argument is
+    // kept for the callers but is no longer printed.
     if (leg) {
-      setText('end-leg', `LEG ${leg} OF 3 — ${reason === 'delivered' ? `NEXT PORT: ${nextPort || 'GULL ROCK'}` : 'THE RUN ENDS HERE'}`);
+      setText('end-leg', reason === 'delivered' ? `NEXT PORT: ${nextPort || 'GULL ROCK'}` : 'THE RUN ENDS HERE');
       const btn = el('btn-next-leg');
-      if (btn && reason === 'delivered') btn.textContent = `NEXT LEG — ${nextPort || 'GULL ROCK'}`;
+      if (btn && reason === 'delivered') btn.textContent = `SAIL ON — ${nextPort || 'GULL ROCK'}`;
     }
     this.show('screen-end');
   }

@@ -132,8 +132,13 @@ export class Hold {
     return `SPEED vs GUNS — ${this.crates}/24 CRATES −${(this.crates * CRATE_KN).toFixed(1)} KN (−${pct}%) · ${this.ballsPerBroadside} BALLS/BROADSIDE`;
   }
 
-  /** One-line ledger for the HUD: "TEA 12 · SPICE 8 · CREW 14/18 · GOLD 340". */
+  /** One-line ledger for the HUD: "TEA 12 · SPICE 8 · GOLD 340".
+      v7: the crew count is GONE from this line — it lived on the roster
+      line now ("CREW 14/18 — MARLOWE · FEN · IVO · BESS"), and the
+      four-part line was the cargo panel's widest text, pushing its right
+      edge under the TACK NOW callout. No information lost, one surface
+      per number. */
   ledgerLine() {
-    return `TEA ${this.tea} · SPICE ${this.spice} · CREW ${this.crew}/${this.crewMax} · GOLD ${this.gold}`;
+    return `TEA ${this.tea} · SPICE ${this.spice} · GOLD ${this.gold}`;
   }
 }

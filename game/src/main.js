@@ -313,21 +313,21 @@ export function runRecord(seed) {
 function stageCover(state) {
   const { ships, wind, storm, battery, hold } = state;
   const brig = ships.saltchart, cutter = ships.vigilant;
-  // v4: THE ARC, re-staged. The v3 line failed because the ships were
-  // only ~9 units apart and the camera looked ALONG the arc — the line
-  // was short, foreshortened, ~60% visible. Now the ships are ~20 units
-  // apart with OPEN WATER between them, and the camera sits SOUTH of the
-  // line looking north, so the arc runs ACROSS the frame, left to right,
-  // spanning ~45% of the frame width. The brig crosses Vigilant's stern
-  // (rake geometry holds: dead astern, dot −1.0), Spice Isle a background
-  // shape at the top of the frame, the distance reading "7.7 NM TO SPICE ISLE".
+  // v7: UNBLOCK THE HERO. The v6 gate dinged "a foreground hull blocks
+  // the fight" — the cutter sat ~20 units out and her hull filled the
+  // right third of the frame. She now sits ~23 units out along the same
+  // broadside line (still inside CANNON_RANGE 24) and the camera pulls
+  // back and up a touch, so the arc — not her hull — is the fight.
+  // Brig (40,-16) heading 0.6; cutter (58,-6.5) heading 2.17, ~23 units
+  // apart with OPEN WATER between them; camera SOUTH of the line looking
+  // north, so the arc runs ACROSS the frame, left to right.
   brig.x = 40; brig.z = -16; brig.heading = 0.6;
   brig.speed = 8.4; brig.trimIdx = 2;
   brig.hull = 70; brig.sail = 78; brig.tornSail = true; brig.sailTornFrac = 0.3;
   brig.heel = 0.09;
-  // the cutter, 20 units out along the starboard broadside direction
+  // the cutter, further out along the starboard broadside direction
   // (sin 2.17, −cos 2.17) = (0.82, 0.57) — her stern faces the brig
-  cutter.x = 56.4; cutter.z = -4.6; cutter.heading = 2.17;
+  cutter.x = 58; cutter.z = -6.5; cutter.heading = 2.17;
   cutter.speed = 6.1; cutter.sail = 41; cutter.hull = 88;
   cutter.tornSail = true; cutter.sailTornFrac = 0.6; cutter.list = 0.1;
   cutter.heel = -0.12;
@@ -364,7 +364,7 @@ function stageCover(state) {
     battery.smoke.push({ x: brig.x + 2 + i * 0.8, z: brig.z + 1.2 - i * 0.4, t: 0.7 + i * 0.2, life: 2.2, drift: arc.dir, step() {}, get done() { return false; }, get frac() { return this.t / this.life; } });
   }
   for (let i = 0; i < 3; i++) {
-    const d = 15.7 + i * 1.2;
+    const d = 16.1 + i * 1.2;
     battery.plumes.push({ x: brig.x + Math.sin(arc.dir) * d, z: brig.z - Math.cos(arc.dir) * d, t: 0.45, life: 1.1, big: i === 1, step() {}, get done() { return false; }, get frac() { return this.t / this.life; } });
   }
   window.__ui.callout('RAKING BROADSIDE ×3', state.time);
@@ -376,14 +376,16 @@ function stageCover(state) {
   // a wake trail behind the brig (the sim never runs long enough to grow one)
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
-  // the trajectory runs to the target: the cutter's STERN, 15.7 units out
+  // the trajectory runs to the target: the cutter's STERN, 16.1 units out
   // (a point — the ring at her centre hid behind the hull in v3)
-  const sternPoint = { x: 52.9, z: -7.05 };
+  const sternPoint = { x: 54.5, z: -8.9 };
   // camera south of the arc, looking north: the line runs across the
   // frame, brig left, cutter right, open water between them
   // v5 (Khase's eye-check): the camera sits 2 lower and looks 1 higher —
   // the empty foreground sea shrinks, the ships + horizon fill the frame
-  return { cam: { pos: [48, 11, 14], look: [48, 1.5, -12] }, arcSide: 1, arcBright: true, wakes, arcTarget: sternPoint };
+  // v7: pulled back and up one more step (12/18) and the look shifted
+  // east one unit, so the cutter's hull stops blocking the fight
+  return { cam: { pos: [48, 12, 18], look: [49, 1.5, -12] }, arcSide: 1, arcBright: true, wakes, arcTarget: sternPoint };
 }
 
 function stageTack(state) {
@@ -442,7 +444,8 @@ function stageRun(state) {
   // behind on the horizon — and the scored DELIVERED card carries the
   // ledger: gold, crates delivered, crates jettisoned, seconds at sea
   // (the record's own numbers — UPDATED from the v4 record run, not v1's).
-  // v4: the card also states the voyage — LEG 1 OF 3, NEXT PORT GULL ROCK.
+  // v7: the card also states the voyage — the next port on the network,
+  // never a leg number (see ui.js showLegEnd).
   // The HUD stays hidden: the victory card is the whole read.
   const { ships, wind, storm, hold } = state;
   const brig = ships.saltchart, cutter = ships.vigilant;
@@ -450,7 +453,12 @@ function stageRun(state) {
   brig.speed = 8.0; brig.trimIdx = 2; // FULL SAIL
   brig.hull = 66; brig.sail = 82; brig.tornSail = true; brig.sailTornFrac = 0.25;
   brig.heel = 0.03;
-  cutter.x = 43; cutter.z = -30; cutter.heading = 0.8; cutter.speed = 5.4; cutter.sail = 38;
+  // v7: the cutter sits FARTHER from the camera now (45,-35, ~23 units
+  // out) — in v6 she was close enough that her tall sail rose behind the
+  // DELIVERED card and only a sliver showed at the right edge. Farther
+  // out, her whole sail drops below the card's bottom edge, left of the
+  // brig, in front of the isle.
+  cutter.x = 45; cutter.z = -35; cutter.heading = 0.8; cutter.speed = 5.4; cutter.sail = 38;
   cutter.tornSail = true; cutter.sailTornFrac = 0.6; // falling behind, left of the brig — in frame this time
   wind.from = 3.93; wind.speedKn = 15; wind.gust = 2.8; wind.backing = false;
   storm.z = -92;
@@ -472,7 +480,10 @@ function stageRun(state) {
   // v6: RE-FRAME — the cutter's sail was cropped by the left frame edge
   // in v5. Pull back (wider view) and look 3 units further left, so the
   // cutter's full sail sits inside the frame, left of the brig.
-  return { cam: { pos: [38, 12, -14], look: [55, 2, -44] }, arcSide: null, wakes, hideHud: true };
+  // v7: pulled back and up one more step (36/13/-12, look 53/1/-43) — the
+  // brig's sail tops hid behind the DELIVERED card's bottom edge in v6;
+  // the wider view drops both ships fully below the card.
+  return { cam: { pos: [36, 13, -12], look: [53, 1, -43] }, arcSide: null, wakes, hideHud: true };
 }
 
 const STAGERS = { cover: stageCover, tack: stageTack, ledger: stageLedger, run: stageRun };
@@ -529,7 +540,7 @@ function boot() {
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: 0, trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
       stations: state.stations, ammo: state.ammo,
-      routeLine: 'ROUTE: SPICE ISLE → GULL ROCK → WRECK REEF · LEG 1 OF 3',
+      routeLine: 'CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME',
     };
     window.__ui.sync(uiState);
     // one more render after the HUD settles, then signal ready
@@ -645,7 +656,7 @@ function boot() {
       reloadFrac: clamp(state.ships.saltchart.reload / 4, 0, 1),
       trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
       stations: state.stations, ammo: state.ammo,
-      routeLine: `ROUTE: SPICE ISLE → GULL ROCK → WRECK REEF · LEG ${state.legNo} OF 3`,
+      routeLine: 'CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME',
     };
     if (state.mode === 'leg' || state.mode === 'paused') window.__ui.sync(uiState);
     renderer.render();

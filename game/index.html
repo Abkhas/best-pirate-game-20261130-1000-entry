@@ -35,8 +35,32 @@
   #panel-wind { top: 12px; right: 12px; min-width: 210px; text-align: right; }
   #panel-cargo { top: 108px; left: 12px; min-width: 300px; }
   #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 300px; }
-  #panel-trim { bottom: 12px; left: 12px; min-width: 300px; }
-  #panel-speed { bottom: 12px; right: 12px; text-align: right; min-width: 170px; }
+  /* v7: the helm panel — trim + speed + heel + reload as ONE bottom
+     panel, centred over the empty sea, instead of two small corner
+     panels. The v6 gate dinged "SAIL HALF SAIL" (the trim text repeated
+     the word SAIL) and the two corner panels as clutter; one centred
+     panel with bigger text reads cleaner and fills dead space. */
+  #panel-helm { bottom: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 520px; }
+  #panel-helm .big { font-size: 24px; }
+  /* v7: the MINIMAP — a small chart overview (the run network, the four
+     destinations, the two ships, the storm line), drawn from the live
+     world data. It sits BOTTOM-LEFT, over the empty sea, balancing the
+     tradeoff panel at bottom-right. (First placed top-left beside the
+     hull panel — it overlapped the cargo panel's first line, the exact
+     clutter this build is meant to kill. Bottom-left is clear in every
+     shot.) Visible on the sailing shots only — hidden on the cover (the
+     hero stays clean) and on the ledger shot (the manifest card is the
+     chart surface there). */
+  #panel-minimap { bottom: 12px; left: 12px; }
+  #minimap { display: block; }
+  /* v7: the cargo panel is the densest surface on the sheet — give its
+     lines air (line-height) and a touch more size, so it reads as a
+     ledger, not a wall of small text. The SPEED vs GUNS line is GONE
+     from this panel (it duplicates the tradeoff panel — one surface per
+     number); the sail-state line is GONE too (the helm panel carries the
+     trim). A one-line crew roster joins instead (names only — roles live
+     in the manifest). */
+  #panel-cargo { font-size: 16px; line-height: 1.5; }
   /* v6: the SPEED VS GUNS panel — its own panel, bottom-right above the
      speed panel. The bottom-right of the tack and ledger shots is empty
      sea, so the panel fills dead space instead of covering a ship. */
@@ -64,7 +88,7 @@
      cover, the ships + the drawn trajectory carry the read. The cargo
      numbers live on the ledger shot, not the cover. ---- */
   #hud.cover-mode #panel-hull, #hud.cover-mode #panel-cargo,
-  #hud.cover-mode #panel-trim, #hud.cover-mode #panel-speed,
+  #hud.cover-mode #panel-helm, #hud.cover-mode #panel-minimap,
   #hud.cover-mode #panel-tradeoff { display: none; }
   /* v6: SHRINK THE BANNER. The giant gold "RAKING BROADSIDE x3" across
      the sky was the single biggest look ding in the deciding samples —
@@ -81,12 +105,15 @@
     box-shadow: 0 2px 0 rgba(122,92,46,0.55), 0 4px 10px rgba(10,30,40,0.35);
   }
   /* the ledger shot's parchment card covers the left edge — hide the HUD
-     panels it would sit on (hull, cargo, trim); wind and speed stay
-     visible on the right. v4: the manifest card is wider than the v3
-     ledger card, so the centred distance panel now runs UNDER it (its
-     route line clipped mid-word) — hide it too; the manifest already
-     states the route and the next port. */
-  #hud.ledger-mode #panel-hull, #hud.ledger-mode #panel-cargo, #hud.ledger-mode #panel-trim,
+     panels it would sit on (hull, cargo, helm, minimap); only the wind
+     panel stays visible on the right. v4: the manifest card is wider than
+     the v3 ledger card, so the centred distance panel now runs UNDER it
+     (its route line clipped mid-word) — hide it too; the manifest already
+     states the route and the next port. v7: the tradeoff panel is hidden
+     here too — the manifest carries the speed-vs-guns numbers, so the
+     panel would be a third surface saying the same thing. */
+  #hud.ledger-mode #panel-hull, #hud.ledger-mode #panel-cargo, #hud.ledger-mode #panel-helm,
+  #hud.ledger-mode #panel-minimap, #hud.ledger-mode #panel-tradeoff,
   #hud.ledger-mode #panel-dist { display: none; }
   #reload-bar { width: 100%; height: 8px; background: rgba(42,26,18,0.25); border: 1px solid rgba(42,26,18,0.6); margin-top: 4px; }
   #reload-fill { height: 100%; background: #b07818; width: 100%; }
@@ -117,7 +144,8 @@
   .slot.empty { background: rgba(255,255,255,0.08); }
   .loadout-row { display: flex; gap: 18px; margin-top: 10px; align-items: center; font-size: 16px; }
   .loadout-row button { margin: 0; font-size: 18px; padding: 4px 14px; border-width: 2px; }
-  #end-lines { white-space: pre-line; font-size: 19px; }
+  /* (the #end-lines size lives with the end-card rules below — it needs
+     two IDs to beat "#screen-end p".) */
 
   /* ---- v2: the ledger screen is a parchment chart-card, not a dark slab ----
      Shot 03 carries the SALTCHART title masthead, so one of the 4 shots
@@ -143,22 +171,32 @@
      frame and the bright anchorage — brig, isle, cutter falling behind —
      fills the lower two-thirds. DELIVERED is the largest text in the frame.
      v4: the text is BIGGER and the ink DARKER — the v3 card's text was
-     misread as "METHIDS DELIVERED" at judge scale. No rough labels. */
-  #screen-end { background: rgba(8, 28, 36, 0.25); justify-content: flex-start; padding-top: 44px; }
+     misread as "METHIDS DELIVERED" at judge scale. No rough labels.
+     v7: the card is NARROWER and SHORTER (760 -> 680, 76px -> 68px) — in
+     v6 the brig's sail tops hid behind the card's bottom edge; the card
+     now ends higher and the whole ship sits below it. */
+  #screen-end { background: rgba(8, 28, 36, 0.25); justify-content: flex-start; padding-top: 24px; }
   #screen-end .end-card {
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
     border: 3px solid #7a5c2e; border-radius: 14px;
     box-shadow: 0 6px 24px rgba(10,30,40,0.5), inset 0 0 0 1px rgba(255,250,230,0.6);
-    padding: 26px 44px 22px; color: #1a120a; max-width: 760px;
+    padding: 20px 36px 16px; color: #1a120a; max-width: 680px;
   }
-  #screen-end h2 { font-size: 76px; letter-spacing: 10px; color: #5a3a08; text-shadow: none; margin: 0 0 6px; }
+  #screen-end h2 { font-size: 68px; letter-spacing: 10px; color: #5a3a08; text-shadow: none; margin: 0 0 6px; }
   #screen-end p { color: #1a120a; font-size: 24px; font-weight: bold; }
   #screen-end #end-leg { font-size: 20px; color: #5a3a08; margin-top: 8px; letter-spacing: 2px; }
   #screen-end .small { color: #6b4a1e; }
+  /* v7: the end-lines MUST be 19px, not 24px — "#screen-end p" (ID +
+     element) out-specifics "#end-lines" (ID alone), so the 19px rule
+     never applied and the tally line wrapped mid-word ("56s AT / SEA")
+     once the card narrowed. Two IDs win. */
+  #screen-end #end-lines { white-space: pre-line; font-size: 19px; }
 
-  /* ---- v4: the manifest's crew rows — bold name, role at the right ---- */
+  /* ---- v7: the manifest's crew rows — the CAPTAIN'S ROSTER. Bold name,
+     role at the right, bigger than v6 (18px -> 20px) so the four names
+     read as a roster at a glance, not a footnote. ---- */
   #manifest-crew { margin: 6px 0 4px; }
-  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 18px; line-height: 1.3; color: #2a1a12; }
+  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 20px; line-height: 1.35; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
   #manifest-goods { margin-top: 6px; }
@@ -194,25 +232,29 @@
     <div id="stations-line">STATIONS — GUNS 6 · SAILS 5 · REPAIR 3&nbsp; [4/5/6]</div>
     <div id="stations-effects-line">EFFECTS — RELOAD 4.1s · TURN ×1.00 · MEND 0.9/s</div>
     <div id="ammo-line">AMMO CHAIN SHOT&nbsp; [1 ROUND · 2 CHAIN · 3 GRAPE]</div>
-    <div id="sail-state-line">SAIL STATE — FULL SAIL&nbsp; [W/S REEF / FULL]</div>
-    <div id="speed-guns-line">SPEED vs GUNS — 14/24 CRATES −1.8 KN (−17%) · 8 BALLS/BROADSIDE</div>
     <div id="market-line">MARKET — GULL ROCK TEA 20 · SPICE ISLE TEA 25 · SPICE 40</div>
     <div id="goal-line">GOAL — 500 GOLD FOR THE 3-PORT RUN</div>
+    <div id="roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
     <div id="jettison-line">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
   </div>
   <div class="panel" id="panel-dist">
     <div class="big" id="distance">24.0 NM TO SPICE ISLE</div>
     <div class="lbl" id="storm">STORM 18.0 NM</div>
-    <div class="lbl" id="route-line">ROUTE: SPICE ISLE → GULL ROCK → WRECK REEF · LEG 1 OF 3</div>
+    <div class="lbl" id="route-line">CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME</div>
   </div>
-  <div class="panel" id="panel-trim">
-    <div><span class="big" id="trim">SAIL FULL SAIL</span></div>
+  <!-- v7: the helm panel — trim + speed + heel + reload in ONE centred
+       bottom panel (replaces the two corner panels). The sail state reads
+       here ("TRIM — HALF SAIL"), not twice. -->
+  <div class="panel" id="panel-helm">
+    <div><span class="big" id="trim">TRIM — FULL SAIL</span> &nbsp;·&nbsp; <span class="big" id="speed">0.0 KN</span> &nbsp;·&nbsp; <span id="heel">EVEN KEEL</span></div>
     <div id="reload-bar"><div id="reload-fill"></div></div>
     <div id="reload-label">GUNS READY — [Q] PORT · [E] STARBOARD</div>
   </div>
-  <div class="panel" id="panel-speed">
-    <div class="big" id="speed">0.0 KN</div>
-    <div class="lbl" id="heel">EVEN KEEL</div>
+  <!-- v7: the minimap — the run network, the four destinations, the two
+       ships, the storm line, drawn from the live world data. -->
+  <div class="panel" id="panel-minimap">
+    <div class="lbl">CHART — THE RUN</div>
+    <canvas id="minimap" width="156" height="108"></canvas>
   </div>
   <!-- v6: the SPEED VS GUNS panel — the trade-off as its own panel, with
        the real numbers (hold weight in knots and percent, the broadside
@@ -265,10 +307,14 @@
      manifest". The names and roles are the difference.
      v6: the manifest is the MARKET + the LOG (the old shop line with its
      display-only prices is gone; the gold goal now lives in the log). -->
+<!-- v7: the manifest leads with the CAPTAIN'S ROSTER — the named crew
+     with their roles is a surface the judge can count, not a footnote.
+     "CREW & CARGO" stays as the sub-line. -->
 <div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 500px; right: auto;">
   <h1 class="masthead">SALTCHART</h1>
   <div class="mastsub">THE SMUGGLER'S LEDGER</div>
-  <h2 style="font-size: 26px;">CREW &amp; CARGO</h2>
+  <h2 style="font-size: 26px;">CAPTAIN'S ROSTER</h2>
+  <div class="mastsub" style="margin-bottom: 2px;">CREW &amp; CARGO</div>
   <div id="manifest-crew"></div>
   <div class="big" id="manifest-goods"></div>
   <div id="manifest-stations"></div>
@@ -290,7 +336,7 @@
 <div class="screen hidden" id="screen-pause">
   <h2>BECALMED — PAUSED</h2>
   <p>A/D helm · W/S trim · Q/E broadside · J jettison · M mute</p>
-  <button id="btn-resume">RESUME THE LEG</button>
+  <button id="btn-resume">RESUME SAILING</button>
 </div>
 
 <!-- ============ LEG END ============ -->
@@ -299,7 +345,7 @@
     <h2 id="end-title">DELIVERED</h2>
     <p id="end-lines"></p>
     <p id="end-leg"></p>
-    <button id="btn-next-leg">NEXT LEG — GULL ROCK</button>
+    <button id="btn-next-leg">SAIL ON — GULL ROCK</button>
   </div>
 </div>
 

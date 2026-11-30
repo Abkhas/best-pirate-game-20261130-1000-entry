@@ -259,11 +259,15 @@ export function chartTexture() {
     drawLegs(RETURN_LEGS, [12, 9], 3, '0.7)');
     drawLegs(LONG_WAY, [4, 8], 3, '0.6)');
     // the two ways to Spice Isle, named on the chart: the gap is the
-    // shortcut (grounding risk), the long way round is safer but slower
+    // shortcut (grounding risk), the long way round is safer but slower.
+    // v7: LONG WAY ROUND moved (58,-8) -> (70,2) — it sat behind the arc
+    // plumes at the end of the trajectory in the cover shot; it now sits
+    // in open water east of the reef gap, clear of the arc corridor.
+    // Both branch labels are 18px now (15px was unreadable at 256).
     g.textAlign = 'center';
-    g.font = 'italic bold 15px Georgia, serif'; g.fillStyle = INK + '0.75)';
+    g.font = 'italic bold 18px Georgia, serif'; g.fillStyle = INK + '0.75)';
     g.fillText('SHORTCUT', px(36), pz(4));
-    g.fillText('LONG WAY ROUND', px(58), pz(-8));
+    g.fillText('LONG WAY ROUND', px(70), pz(2));
     // compass roses: TWO, big, with filled cardinal points — they must
     // read at 256x160. West rose on the open water, east rose by the lane.
     for (const [rx, rz, R] of [[-40, 20, 52], [48, -32, 34]]) {
@@ -366,13 +370,18 @@ export function chartTexture() {
     // in the sim — its honest label is the shortcut (the reef gap saves
     // time; grounding is the cost). Home Anchorage is the fourth
     // destination: the run starts and ends there.
-    g.font = 'bold 16px Georgia, serif'; g.fillStyle = INK + '0.85)';
-    g.fillText('TEA 25 · SPICE 40', px(68), pz(-28));
+    // v7: 16px -> 20px — the v6 labels were unreadable at 256, and the
+    // Spice Isle price was clipped by the right frame edge in the ledger
+    // and run shots. 'TEA 25 · SPICE 40' moves (68,-28) -> (56,-30):
+    // open water west of the isle, clear of the route's last leg. The
+    // duplicate 'SHORTCUT' drawn here in v6 (same spot as the branch
+    // label above) is gone — one label, one place.
+    g.font = 'bold 20px Georgia, serif'; g.fillStyle = INK + '0.85)';
+    g.fillText('TEA 25 · SPICE 40', px(56), pz(-30));
     g.fillText('TEA 20', px(-24), pz(22));
-    g.fillText('SHORTCUT', px(36), pz(4));
     g.font = 'bold 22px Georgia, serif'; g.fillStyle = INK + '0.9)';
     g.fillText('HOME ANCHORAGE', px(WORLD.home.x), pz(WORLD.home.z - 8));
-    g.font = 'bold 16px Georgia, serif'; g.fillStyle = INK + '0.85)';
+    g.font = 'bold 18px Georgia, serif'; g.fillStyle = INK + '0.85)';
     g.fillText('START · END OF THE RUN', px(WORLD.home.x), pz(WORLD.home.z + 6));
   });
 }
@@ -699,32 +708,35 @@ export class Renderer {
     for (const isl of ISLANDS) this.scene.add(this.buildIsland(isl));
     // storm front: a dark band on the far horizon (a line, never a dark sky)
     // v5: warmed to dusk purple-grey, so the band reads as a sunset storm, not a grey wall
-    // v6: TEXTURED, not a slab. The v5 band read as "a flat purple-grey
-    // slab across the horizon". Now it is segmented — ~14 slabs of varying
-    // height (4..10) in three dusk-purple shades, with cloud puffs above
-    // at varying heights — a ragged storm front, not a wall. Seeded, so
-    // the front is identical in every shot.
+    // v7: SOFTER, not stepped. The v6 segments read as "stepped blocks at
+    // full size" — flat tops at different heights with hard vertical
+    // edges. Now the slabs overlap (each starts 3/4 of the way along the
+    // last, so the top edge is one ragged skyline, not a staircase), the
+    // heights vary less (7..11, a nearly level front with a ragged top),
+    // and the cloud puffs are flattened SPHERES, not boxes — round cloud,
+    // not more blocks. Same seed, same dusk-purple shades.
     const storm = new T.Group();
     const srng = mulberry32(99);
     const stormCols = [0x4a3a4e, 0x3d3040, 0x5a4552];
     let sx = -120;
     while (sx < 120) {
       const w = 12 + srng() * 14;
-      const h = 4 + srng() * 6;
+      const h = 7 + srng() * 4;
       const seg = new T.Mesh(
         new T.BoxGeometry(w, h, 1.2),
         new T.MeshBasicMaterial({ color: stormCols[Math.floor(srng() * 3)], transparent: true, opacity: 0.85 }),
       );
       seg.position.set(sx + w / 2, h / 2, 0);
       storm.add(seg);
-      sx += w;
+      sx += w * 0.75;
     }
     for (let i = 0; i < 7; i++) {
       const cw = 18 + srng() * 22, ch = 2.5 + srng() * 3;
       const puff = new T.Mesh(
-        new T.BoxGeometry(cw, ch, 5),
+        new T.SphereGeometry(1, 12, 8),
         new T.MeshBasicMaterial({ color: 0x6a5560, transparent: true, opacity: 0.45 }),
       );
+      puff.scale.set(cw / 2, ch / 2, 2.5);
       puff.position.set(-110 + srng() * 220, 8 + srng() * 4, (srng() - 0.5) * 4);
       storm.add(puff);
     }
