@@ -340,31 +340,41 @@ function stageLedger(state) {
   state.time = 141;
   window.__ui.show('screen-ledger');
   window.__ui.renderLoadout(hold);
+  // the parchment card covers the left edge — hide the HUD panels it sits on
+  document.getElementById('hud')?.classList.add('ledger-mode');
   return { cam: { pos: [6, 11, 14], look: [14, 1, -2] }, arcSide: null };
 }
 
 function stageRun(state) {
+  // v2: shot 04 is the DELIVERED victory screen, not another sailing pose.
+  // The brig is at the Spice Isle anchorage, full sail, the cutter falling
+  // behind on the horizon — and the scored DELIVERED card carries the
+  // ledger: gold 390, 12 crates delivered, 2 jettisoned, 54 s at sea
+  // (the record's own numbers, seed 7 leg 1). The HUD stays hidden: the
+  // victory card is the whole read.
   const { ships, wind, storm, hold } = state;
   const brig = ships.saltchart, cutter = ships.vigilant;
-  // full sail downwind, the cutter falling behind, the anchorage ahead.
-  // The wind has veered to the SW by this leg, so running before it IS
-  // the course to Spice Isle (NE) — downwind and homeward at once.
-  brig.x = 56; brig.z = -40; brig.heading = 1.0; // running before a SW wind, toward the isle
-  brig.speed = 10.8; brig.trimIdx = 2;
+  brig.x = 55; brig.z = -40; brig.heading = 0.8; // into the anchorage, isle ahead
+  brig.speed = 8.0; brig.trimIdx = 2; // FULL SAIL
   brig.hull = 66; brig.sail = 82; brig.tornSail = true; brig.sailTornFrac = 0.25;
   brig.heel = 0.03;
-  cutter.x = 48; cutter.z = -26; cutter.heading = 1.0; cutter.speed = 5.4; cutter.sail = 38;
-  cutter.tornSail = true; cutter.sailTornFrac = 0.6;
+  cutter.x = 43; cutter.z = -30; cutter.heading = 0.8; cutter.speed = 5.4; cutter.sail = 38;
+  cutter.tornSail = true; cutter.sailTornFrac = 0.6; // falling behind, left of the brig — in frame this time
   wind.from = 3.93; wind.speedKn = 15; wind.gust = 2.8; wind.backing = false;
   storm.z = -92;
   hold.tea = 6; hold.spice = 4; hold.gold = 310;
   hold.applyTo(brig);
-  state.time = 226;
-  window.__ui.callout('SPICE ISLE 2.6 NM', state.time);
-  window.__ui.calloutUntil = Infinity;
+  state.time = 53.7;
+  // the scored end state, exactly as the record paid it out
+  window.__ui.showLegEnd({
+    paid: 390, gold: 390, delivered: 12, jettisoned: 2, durationS: 53.7, reason: 'delivered',
+  });
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
-  return { cam: { pos: [56, 16, -8], look: [56, 1, -40] }, arcSide: null, wakes };
+  // camera back and up, looking NE: the cutter falling behind on the
+  // left, the brig big at the anchorage centre, Spice Isle behind it.
+  // The DELIVERED card sits at the top of the frame, clear of the ships.
+  return { cam: { pos: [42, 11, -20], look: [58, 1, -44] }, arcSide: null, wakes, hideHud: true };
 }
 
 const STAGERS = { cover: stageCover, tack: stageTack, ledger: stageLedger, run: stageRun };
@@ -412,8 +422,9 @@ function boot() {
     if (staged.wakes) for (const w of staged.wakes) renderer.addWake(w[0], w[1], w[2]);
     renderer.sync(state, 0);
     renderer.render();
-    // HUD from the staged state
-    window.__ui.show('hud');
+    // HUD from the staged state — except the victory shot, whose DELIVERED
+    // card is the whole read (the HUD would fight it)
+    if (!staged.hideHud) window.__ui.show('hud');
     const uiState = {
       brig: state.ships.saltchart, cutter: state.ships.vigilant,
       wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,

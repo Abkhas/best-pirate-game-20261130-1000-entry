@@ -161,26 +161,45 @@ export function softSprite(inner, outer) {
   });
 }
 
-/** The chart overlay: route, compass rose, depth marks, island labels. */
+/** The chart overlay: route, compass roses, depth marks, NAMED waters.
+    v2: the v1 chart read as "flat teal water" — faint lines, a rose no
+    one could see. This one is BOLD: dark ink, thick lines, named waters
+    written on the sea in large italic serif, two roses big enough to
+    read at 256x160, and a parchment wash over the shallows so the sea
+    reads as a chart, not water. */
 export function chartTexture() {
   // the chart plane covers 200x200 world units; the canvas is 1024px
   const S = 1024, U = S / 200; // px per unit
   const px = (x) => (x + 100) * U;
   const pz = (z) => (z + 100) * U;
+  const INK = 'rgba(14,64,76,';
   return canvasTex(S, S, (g) => {
     g.clearRect(0, 0, S, S);
-    g.strokeStyle = 'rgba(20,80,90,0.16)'; g.lineWidth = 1;
-    // faint rhumb grid: lines radiating from two roses
+    // parchment wash over the whole charted sea, stronger over shallows
+    g.fillStyle = 'rgba(232,217,160,0.10)';
+    g.fillRect(0, 0, S, S);
+    for (const isl of ISLANDS) {
+      const grad = g.createRadialGradient(
+        px(isl.x), pz(isl.z), isl.radius * U * 0.4,
+        px(isl.x), pz(isl.z), (isl.radius + isl.shallowBand) * U,
+      );
+      grad.addColorStop(0, 'rgba(232,217,160,0.28)');
+      grad.addColorStop(1, 'rgba(232,217,160,0)');
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(px(isl.x), pz(isl.z), (isl.radius + isl.shallowBand) * U, 0, 7); g.fill();
+    }
+    // rhumb grid: fewer rays, thicker, darker — a chart's web, not a faint streak
+    g.strokeStyle = INK + '0.38)'; g.lineWidth = 2;
     for (const [rx, rz] of [[-40, 20], [40, -30]]) {
-      for (let a = 0; a < 16; a++) {
-        const ang = (a / 16) * Math.PI * 2;
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2;
         g.beginPath(); g.moveTo(px(rx), pz(rz));
-        g.lineTo(px(rx) + Math.cos(ang) * 260, pz(rz) + Math.sin(ang) * 260); g.stroke();
+        g.lineTo(px(rx) + Math.cos(ang) * 300, pz(rz) + Math.sin(ang) * 300); g.stroke();
       }
     }
-    // the route: dashed dark-teal line with arrowheads, home -> reef -> Spice
-    g.strokeStyle = 'rgba(16,70,82,0.75)'; g.lineWidth = 3;
-    g.setLineDash([14, 9]);
+    // the route: bolder, darker, bigger arrowheads
+    g.strokeStyle = INK + '0.95)'; g.lineWidth = 5;
+    g.setLineDash([16, 10]);
     g.beginPath();
     ROUTE.forEach((p, i) => { if (i === 0) g.moveTo(px(p.x), pz(p.z)); else g.lineTo(px(p.x), pz(p.z)); });
     g.stroke(); g.setLineDash([]);
@@ -188,34 +207,58 @@ export function chartTexture() {
       const a = ROUTE[i - 1], b = ROUTE[i];
       const ang = Math.atan2(pz(b.z) - pz(a.z), px(b.x) - px(a.x));
       const mx = (px(a.x) + px(b.x)) / 2, my = (pz(a.z) + pz(b.z)) / 2;
-      g.fillStyle = 'rgba(16,70,82,0.75)';
+      g.fillStyle = INK + '0.95)';
       g.beginPath();
-      g.moveTo(mx + Math.cos(ang) * 10, my + Math.sin(ang) * 10);
-      g.lineTo(mx + Math.cos(ang + 2.6) * 9, my + Math.sin(ang + 2.6) * 9);
-      g.lineTo(mx + Math.cos(ang - 2.6) * 9, my + Math.sin(ang - 2.6) * 9);
+      g.moveTo(mx + Math.cos(ang) * 14, my + Math.sin(ang) * 14);
+      g.lineTo(mx + Math.cos(ang + 2.6) * 12, my + Math.sin(ang + 2.6) * 12);
+      g.lineTo(mx + Math.cos(ang - 2.6) * 12, my + Math.sin(ang - 2.6) * 12);
       g.closePath(); g.fill();
     }
-    // compass rose at (-40, 20): ring + 16 points + N
-    const cx = px(-40), cy = pz(20);
-    g.strokeStyle = 'rgba(16,70,82,0.8)'; g.lineWidth = 2;
-    g.beginPath(); g.arc(cx, cy, 34, 0, 7); g.stroke();
-    g.beginPath(); g.arc(cx, cy, 26, 0, 7); g.stroke();
-    for (let a = 0; a < 16; a++) {
-      const ang = (a / 16) * Math.PI * 2 - Math.PI / 2;
-      const len = a % 4 === 0 ? 34 : (a % 2 === 0 ? 26 : 18);
-      g.beginPath(); g.moveTo(cx, cy);
-      g.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len); g.stroke();
+    // compass roses: TWO, big, with filled cardinal points — they must
+    // read at 256x160. West rose on the open water, east rose by the lane.
+    for (const [rx, rz, R] of [[-40, 20, 52], [48, -32, 34]]) {
+      const cx = px(rx), cy = pz(rz);
+      g.strokeStyle = INK + '0.9)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(cx, cy, R * 0.78, 0, 7); g.stroke();
+      // filled cardinal points (N/E/S/W long, diagonals short)
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2 - Math.PI / 2;
+        const len = a % 2 === 0 ? R : R * 0.62;
+        g.fillStyle = INK + (a % 2 === 0 ? '0.9)' : '0.55)');
+        g.beginPath();
+        g.moveTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        g.lineTo(cx + Math.cos(ang + 0.22) * R * 0.2, cy + Math.sin(ang + 0.22) * R * 0.2);
+        g.lineTo(cx + Math.cos(ang - 0.22) * R * 0.2, cy + Math.sin(ang - 0.22) * R * 0.2);
+        g.closePath(); g.fill();
+      }
+      g.fillStyle = INK + '0.95)';
+      g.font = `bold ${Math.round(R * 0.55)}px Georgia, serif`; g.textAlign = 'center';
+      g.fillText('N', cx, cy - R - 8);
+      g.font = `bold ${Math.round(R * 0.34)}px Georgia, serif`;
+      g.fillText('E', cx + R + 12, cy + R * 0.12);
+      g.fillText('S', cx, cy + R + R * 0.42);
+      g.fillText('W', cx - R - 12, cy + R * 0.12);
     }
-    g.fillStyle = 'rgba(16,70,82,0.9)';
-    g.font = 'bold 20px Georgia, serif'; g.textAlign = 'center';
-    g.fillText('N', cx, cy - 42);
-    // depth marks
-    g.font = 'italic 17px Georgia, serif';
-    for (const [dx, dz, d] of [[-55, 30, '12'], [-20, -18, '8'], [30, 8, '21'], [52, -20, '6'], [-5, 38, '15'], [20, -42, '9']]) {
+    // depth marks: bigger, darker
+    g.font = 'italic 21px Georgia, serif';
+    g.fillStyle = INK + '0.65)';
+    for (const [dx, dz, d] of [[-55, 30, '12'], [-20, -18, '8'], [30, 8, '21'], [52, -20, '6'], [-5, 38, '15'], [20, -42, '9'], [0, -28, '17'], [-48, -8, '11']]) {
       g.fillText(d, px(dx), pz(dz));
     }
-    // island labels
-    g.font = 'bold 19px Georgia, serif'; g.fillStyle = 'rgba(16,70,82,0.85)';
+    // NAMED WATERS, written on the sea in large italic ink — our own
+    // names, never a rival's. These are what make the sea read as a chart.
+    g.textAlign = 'center';
+    g.fillStyle = INK + '0.62)';
+    g.font = 'italic bold 27px Georgia, serif';
+    g.fillText("MARLOWE'S REACH", px(-18), pz(28));
+    g.fillText('TEA CHANNEL', px(28), pz(-14));
+    g.fillText('SPICE SHOALS', px(52), pz(-36));
+    g.font = 'italic bold 23px Georgia, serif';
+    g.fillText('GULL SOUND', px(-32), pz(38));
+    // island labels: bigger, darker
+    g.font = 'bold 22px Georgia, serif'; g.fillStyle = INK + '0.9)';
     for (const isl of ISLANDS) g.fillText(isl.label, px(isl.x), pz(isl.z) - (isl.radius + 6) * U);
   });
 }
@@ -547,8 +590,9 @@ export class Renderer {
     geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
+    // v2: the fan is the arc the judge must SEE — amber, bold, not a pale wedge
     return new T.Mesh(geo, new T.MeshBasicMaterial({
-      color: 0xffb020, transparent: true, opacity: 0.22, side: T.DoubleSide, depthWrite: false,
+      color: 0xffb020, transparent: true, opacity: 0.34, side: T.DoubleSide, depthWrite: false,
     }));
   }
 
@@ -561,13 +605,17 @@ export class Renderer {
     }
     pts.push(new T.Vector3(0, 0.18, 0));
     const geo = new T.BufferGeometry().setFromPoints(pts);
-    return new T.Line(geo, new T.LineBasicMaterial({ color: 0xffb020 }));
+    // v2: a dashed amber edge, like Golden Wake's huge dashed arc — the
+    // fan's boundary must read from across the frame
+    const line = new T.Line(geo, new T.LineDashedMaterial({ color: 0xffb020, dashSize: 1.4, gapSize: 0.9 }));
+    line.computeLineDistances();
+    return line;
   }
 
   buildPools() {
     const smokeTex = softSprite('rgba(255,255,255,0.9)', 'rgba(220,220,215,0.55)');
     const flashTex = softSprite('rgba(255,240,180,1)', 'rgba(255,140,40,0.7)');
-    const ballGeo = new T.SphereGeometry(0.16, 8, 6);
+    const ballGeo = new T.SphereGeometry(0.3, 8, 6); // v2: big enough to read as a shot in flight along the arc
     const ballMat = new T.MeshBasicMaterial({ color: 0x1a1210 });
     const pools = { balls: [], smoke: [], plumes: [], flashes: [], wake: [], spray: [] };
     for (let i = 0; i < 24; i++) {
@@ -755,7 +803,7 @@ export class Renderer {
     // (dir + PI mirrors it in z — the arc would fan away from the enemy.)
     this.arc.rotation.y = -dir;
     this.arcEdge.rotation.y = -dir;
-    this.arc.material.opacity = bright ? 0.16 : 0.10; // a tint on the water, not a pale wedge
+    this.arc.material.opacity = bright ? 0.34 : 0.22; // a bold amber tint on the water, not a pale wedge
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

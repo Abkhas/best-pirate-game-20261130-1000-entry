@@ -111,7 +111,8 @@ export class UI {
 
   /** Leg-end screen: the ledger, paid out. */
   showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason }) {
-    setText('end-title', reason === 'delivered' ? 'CARGO DELIVERED' : 'THE LEG IS LOST');
+    // v2: the banner reads DELIVERED — the largest text on the victory shot
+    setText('end-title', reason === 'delivered' ? 'DELIVERED' : 'THE LEG IS LOST');
     setText('end-lines',
       reason === 'delivered'
         ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · ${Math.round(durationS)}s AT SEA`

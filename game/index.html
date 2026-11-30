@@ -11,39 +11,49 @@
   #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .hidden { display: none !important; }
 
-  /* ---- HUD: a tight edge grid, centre clear, sea >= 60% ---- */
+  /* ---- HUD: parchment panels on a tight edge grid, centre clear, sea >= 60% ----
+     v2: the v1 HUD was flat dark rectangles — "boxy HUD ... serviceable but
+     generic". The panels are now parchment (warm paper gradient, ink text,
+     deckled edge) so the HUD reads as part of the chart, not a UI overlay. */
   #hud { position: absolute; inset: 0; pointer-events: none; font-size: 15px; }
   .panel {
-    position: absolute; background: rgba(10, 32, 40, 0.72);
-    border: 2px solid rgba(246, 241, 227, 0.55); border-radius: 6px;
-    padding: 8px 12px; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    position: absolute;
+    background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
+    border: 2px solid #7a5c2e; border-radius: 10px;
+    box-shadow: 0 2px 0 rgba(122,92,46,0.55), 0 4px 10px rgba(10,30,40,0.35),
+      inset 0 0 0 1px rgba(255,250,230,0.6), inset 0 0 18px rgba(122,92,46,0.18);
+    padding: 8px 12px; color: #2a1a12;
   }
-  .panel .lbl { font-size: 12px; letter-spacing: 2px; color: #ffd97a; }
-  .panel .big { font-size: 24px; font-weight: bold; line-height: 1.15; }
+  .panel .lbl { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; }
+  .panel .big { font-size: 24px; font-weight: bold; line-height: 1.15; color: #2a1a12; }
   #panel-hull { top: 12px; left: 12px; min-width: 240px; }
   #panel-wind { top: 12px; right: 12px; min-width: 210px; text-align: right; }
   #panel-cargo { top: 108px; left: 12px; min-width: 300px; }
   #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 300px; }
   #panel-trim { bottom: 12px; left: 12px; min-width: 300px; }
   #panel-speed { bottom: 12px; right: 12px; text-align: right; min-width: 170px; }
-  .seg { display: inline-block; width: 16px; height: 12px; margin-right: 3px; border: 1px solid rgba(246,241,227,0.7); }
+  .seg { display: inline-block; width: 16px; height: 12px; margin-right: 3px; border: 1px solid rgba(42,26,18,0.8); }
   .seg.on { background: #e8b23a; }
   .seg.ghost { background: rgba(120, 40, 30, 0.85); }
-  .seg.off { background: rgba(0,0,0,0.35); }
-  #wind-rose { display: inline-block; width: 54px; height: 54px; border: 2px solid #f6f1e3; border-radius: 50%;
-    position: relative; vertical-align: middle; margin-left: 8px; background: rgba(10,32,40,0.5); }
+  .seg.off { background: rgba(42,26,18,0.18); }
+  #wind-rose { display: inline-block; width: 54px; height: 54px; border: 2px solid #2a1a12; border-radius: 50%;
+    position: relative; vertical-align: middle; margin-left: 8px; background: #f2e7c4; color: #2a1a12; }
   #wind-rose .n { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: bold; }
   #wind-arrow { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    font-size: 30px; color: #ffd97a; }
+    font-size: 30px; color: #8a5a12; }
   #callout {
-    position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
+    position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
     font-size: 46px; font-weight: bold; letter-spacing: 1px; color: #ffe9a8;
     text-shadow: 0 0 12px rgba(255, 176, 32, 0.9), 0 2px 4px rgba(0,0,0,0.9);
     opacity: 0; transition: opacity 0.25s; white-space: nowrap;
   }
   #callout.show { opacity: 1; }
-  #reload-bar { width: 100%; height: 8px; background: rgba(0,0,0,0.5); border: 1px solid rgba(246,241,227,0.5); margin-top: 4px; }
-  #reload-fill { height: 100%; background: #e8b23a; width: 100%; }
+  /* the ledger shot's parchment card covers the left edge — hide the HUD
+     panels it would sit on (hull, cargo, trim); wind, distance and speed
+     stay visible on the right and centre */
+  #hud.ledger-mode #panel-hull, #hud.ledger-mode #panel-cargo, #hud.ledger-mode #panel-trim { display: none; }
+  #reload-bar { width: 100%; height: 8px; background: rgba(42,26,18,0.25); border: 1px solid rgba(42,26,18,0.6); margin-top: 4px; }
+  #reload-fill { height: 100%; background: #b07818; width: 100%; }
 
   /* ---- full screens: title, loadout, pause, end, ledger ---- */
   .screen {
@@ -71,6 +81,40 @@
   .loadout-row { display: flex; gap: 18px; margin-top: 10px; align-items: center; font-size: 16px; }
   .loadout-row button { margin: 0; font-size: 18px; padding: 4px 14px; border-width: 2px; }
   #end-lines { white-space: pre-line; font-size: 19px; }
+
+  /* ---- v2: the ledger screen is a parchment chart-card, not a dark slab ----
+     Shot 03 carries the SALTCHART title masthead, so one of the 4 shots
+     reads as a title/menu frame. Ink on parchment, slots keep their colours.
+     Height fits the content (a card, not a full-height slab), fully opaque
+     so no HUD ghosts through it. */
+  #screen-ledger {
+    background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
+    border-right: 3px solid #7a5c2e; border-radius: 0 14px 14px 0;
+    box-shadow: 6px 0 18px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6);
+    color: #2a1a12; bottom: auto; padding: 26px 30px 24px;
+  }
+  #screen-ledger h1.masthead { font-size: 46px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 10px; }
+  #screen-ledger h2 { color: #2a1a12; }
+  #screen-ledger p { color: #3a2a16; }
+  #screen-ledger .big { color: #2a1a12; }
+  #screen-ledger .slot { border-color: rgba(42,26,18,0.55); }
+  #screen-ledger .slot.empty { background: rgba(42,26,18,0.10); }
+
+  /* ---- v2: the leg-end screen is a parchment victory card over the sea ----
+     Shot 04 is the DELIVERED end state: the card sits at the TOP of the
+     frame and the bright anchorage — brig, isle, cutter falling behind —
+     fills the lower two-thirds. DELIVERED is the largest text in the frame. */
+  #screen-end { background: rgba(8, 28, 36, 0.25); justify-content: flex-start; padding-top: 44px; }
+  #screen-end .end-card {
+    background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
+    border: 3px solid #7a5c2e; border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(10,30,40,0.5), inset 0 0 0 1px rgba(255,250,230,0.6);
+    padding: 26px 44px 22px; color: #2a1a12; max-width: 720px;
+  }
+  #screen-end h2 { font-size: 64px; letter-spacing: 8px; color: #7a4a12; text-shadow: none; margin: 0 0 6px; }
+  #screen-end p { color: #3a2a16; font-size: 21px; }
+  #screen-end .small { color: #6b4a1e; }
 </style>
 </head>
 <body>
@@ -140,7 +184,9 @@
 </div>
 
 <!-- ============ LEDGER (mid-leg hold panel, used by the ledger shot) ============ -->
-<div class="screen hidden" id="screen-ledger" style="background: rgba(8, 28, 36, 0.55); align-items: flex-start; justify-content: center; text-align: left; width: 460px; right: auto;">
+<div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 460px; right: auto;">
+  <h1 class="masthead">SALTCHART</h1>
+  <div class="mastsub">THE SMUGGLER'S LEDGER</div>
   <h2 style="font-size: 26px;">THE HOLD — MID-LEG</h2>
   <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 34px); gap: 5px;"></div>
   <div class="big" id="loadout-counts-2"></div>
@@ -157,9 +203,11 @@
 
 <!-- ============ LEG END ============ -->
 <div class="screen hidden" id="screen-end">
-  <h2 id="end-title">CARGO DELIVERED</h2>
-  <p id="end-lines"></p>
-  <button id="btn-next-leg">NEXT LEG — HARDER WIND</button>
+  <div class="end-card">
+    <h2 id="end-title">DELIVERED</h2>
+    <p id="end-lines"></p>
+    <button id="btn-next-leg">NEXT LEG — HARDER WIND</button>
+  </div>
 </div>
 
 <script src="vendor/three.min.js"></script>
