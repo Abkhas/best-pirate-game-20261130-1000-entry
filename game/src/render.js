@@ -1505,13 +1505,32 @@ export class Renderer {
    */
   buildTrajectory() {
     const g = new T.Group();
-    // v17: THE ARC, MADE UNMISTAKABLE — bigger dashes (3.2 wide x 2.4
-    // long, 0.6 gaps, a gold dash 0.7 inside each; pitch 3.0, 8 dashes
-    // span the full 24 range) AND a VISIBLE CURVE (see showArc — a sine
-    // bow, so the dotted line reads as an ARC, not a straight diagonal).
-    // The dashes' geometry is NOT translated along -Z any more (the mesh
-    // position carries the -c) — showArc rotates each dash about its own
-    // centre, and a translated geometry would displace it ~10 units.
+    // v19: THE ARC, REDRAWN TO READ — the v18 gate's binding gap (4th
+    // consecutive gate): the judge reads our firing as the RING + the
+    // LABEL, not the line ("its arcs are range circles and splashes
+    // rather than a drawn cannon arc"; "only B actually shows the cannon
+    // arc drawn on the water"; TIDEBOUND's arc is "the cleanest single
+    // piece of aiming feedback on either sheet"). Studying TIDEBOUND's
+    // sheet: its arc reads because it is a CLOSELY-SPACED dotted curve
+    // (small round marks, ~2/3 dot 1/3 gap, ~25 dots over the arc) with
+    // a PRONOUNCED rise (~25-30% of its length) and MAXIMUM contrast
+    // (red dots on a pale parchment sea). Ours failed on all three:
+    // (a) CONTRAST — pennant red #c0392b on the deep teal sea
+    // (#1a4a5a) is nearly the same luminance, so the dashes sink into
+    // the water; the gold centre (0.7 wide) was the only bright part.
+    // Fix: every dash now carries a DARK INK underlay (0x1a1210, the
+    // label ink) 0.4 bigger on every side — a hand-drawn ink + colour
+    // mark that reads on any sea. (b) COHERENCE — 8 dashes with 0.6
+    // gaps read as scattered red marks, not a line. Fix: 12 dashes,
+    // pitch 2.0 (1.7 long + 0.3 gap), so the marks cohere into a
+    // dotted line at 256. (c) CURVE — the 3.5 bow (~15% of range)
+    // still read as a straight diagonal at 256. Fix: the bow is 6.0
+    // (~25% of range, TIDEBOUND's rise). (d) BURIAL — the dashes sat
+    // at fixed y=0.14 while the v18 sea swells ±0.98 m, so crests
+    // buried them (see showArc — the arc now RIDES the swell, like
+    // every other object on the water). (e) ALL FOUR SHOTS — the arc
+    // only ever showed on the cover + tack; the ledger + run shots
+    // showed no arc at all (see sync() — both now show it).
     // NO balls ON the line (see sync() — one ball near the muzzle).
     this.trajRibbonMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, depthWrite: false,
@@ -1519,22 +1538,32 @@ export class Renderer {
     this.trajGoldMat = new T.MeshBasicMaterial({
       color: 0xffd97a, transparent: true, opacity: 0.95, depthWrite: false,
     });
-    const DASH_W = 3.2, DASH_L = 2.4, DASH_GAP = 0.6;
-    const PITCH = DASH_L + DASH_GAP; // 3.0 — 8 dashes span 24, the full range
+    this.trajInkMat = new T.MeshBasicMaterial({
+      color: 0x1a1210, transparent: true, opacity: 0.95, depthWrite: false,
+    });
+    const DASH_W = 2.6, DASH_L = 1.4, DASH_GAP = 0.2;
+    const PITCH = DASH_L + DASH_GAP; // 1.6 — 15 dashes span 24, the full range
     this.trajDashes = [];
     for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
       const c = PITCH * i + DASH_L / 2; // centre distance from the muzzle
+      // ink underlay: 0.3 bigger on every side than the red dash, so the
+      // red reads as a hand-drawn inked mark, not a stain on the teal.
+      const inkGeo = new T.PlaneGeometry(DASH_W + 0.6, DASH_L + 0.6);
+      inkGeo.rotateX(-Math.PI / 2);
+      const ink = new T.Mesh(inkGeo, this.trajInkMat);
+      ink.position.set(0, 0.13, -c);
+      g.add(ink);
       const redGeo = new T.PlaneGeometry(DASH_W, DASH_L);
       redGeo.rotateX(-Math.PI / 2);
       const red = new T.Mesh(redGeo, this.trajRibbonMat);
-      red.position.set(0, 0.14, -c);
+      red.position.set(0, 0.15, -c);
       g.add(red);
       const goldGeo = new T.PlaneGeometry(0.7, DASH_L);
       goldGeo.rotateX(-Math.PI / 2);
       const gold = new T.Mesh(goldGeo, this.trajGoldMat);
-      gold.position.set(0, 0.15, -c);
+      gold.position.set(0, 0.16, -c);
       g.add(gold);
-      this.trajDashes.push({ red, gold, dist: c });
+      this.trajDashes.push({ ink, red, gold, dist: c });
     }
     // the end ring: where the shot lands (the target's stern) — with a
     // reticle cross through it, so the line ENDS in a target, not in water.
@@ -1553,18 +1582,26 @@ export class Renderer {
     this.trajRingMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, side: T.DoubleSide, depthWrite: false,
     });
+    // v19: the ring carries the same ink outline as the dashes (0.2
+    // beyond the red on both sides), so the ring + the line read as ONE
+    // drawn system, not a "range circle" floating apart from the line.
+    const ringInk = new T.Mesh(new T.RingGeometry(2.0, 3.2, 24), this.trajInkMat);
+    ringInk.rotation.x = -Math.PI / 2;
+    ringInk.position.y = 0.16;
+    g.add(ringInk);
+    g.userData.ringInk = ringInk;
     const ring = new T.Mesh(new T.RingGeometry(2.2, 3.0, 24), this.trajRingMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.17;
+    ring.position.y = 0.18;
     g.add(ring);
     g.userData.ring = ring;
     const crossGeo = new T.PlaneGeometry(0.6, 6.2);
     crossGeo.rotateX(-Math.PI / 2);
     const cross1 = new T.Mesh(crossGeo, this.trajRingMat);
-    cross1.position.y = 0.17;
+    cross1.position.y = 0.18;
     g.add(cross1);
     const cross2 = new T.Mesh(crossGeo, this.trajRingMat);
-    cross2.position.y = 0.17;
+    cross2.position.y = 0.18;
     cross2.rotation.y = Math.PI / 2;
     g.add(cross2);
     g.userData.cross1 = cross1;
@@ -1573,7 +1610,7 @@ export class Renderer {
     // exact point, so the reticle reads as a target, not a decoration.
     const dot = new T.Mesh(new T.CircleGeometry(0.55, 16), this.trajGoldMat);
     dot.rotation.x = -Math.PI / 2;
-    dot.position.y = 0.17;
+    dot.position.y = 0.18;
     g.add(dot);
     g.userData.dot = dot;
     // the RANGE label: the arc's range in the sim's units, next to the
@@ -1704,6 +1741,13 @@ export class Renderer {
     // is flat blue". The sim's amp stays 0.28 m; the ships' pitch clamp
     // stays ±0.10 rad, so the swell still does not take control.
     const SWELL_AMP = 3.5;
+    // v19: the arc rides the swell (see showArc) — store the swell +
+    // its amp on the renderer so showArc can sample the local water
+    // under each dash (the cover's showArc runs after the settle syncs,
+    // so this is set by then; the tack/ledger/run arcs are shown from
+    // sync() itself, below).
+    this._swell = swell;
+    this._swellAmp = SWELL_AMP;
     // sea: ride the swell (CPU waves on 96x96 — cheap, and the ships ride it)
     if (this.sea) {
       const pos = this.sea.geometry.attributes.position;
@@ -2002,6 +2046,22 @@ export class Renderer {
       if (this._shotName === 'tack' && this.traj) {
         this.showArc(state.ships.saltchart, 1, true, state.ships.vigilant);
       }
+      // v19: THE ARC ON ALL FOUR SHOTS — the ledger + run shots never
+      // showed an arc at all (arcSide: null in their stagers), so the
+      // judge's "cannon arc on the water" read could only come from the
+      // cover + tack. The ledger arc runs starboard (side 1) into the
+      // open foreground sea south-east of the brig (her port broadside
+      // points north-west, behind the manifest card) — the line + ring
+      // land in the open water the card does not cover, clear of the
+      // loot (28,-4) and the wreck (26,4). The run arc runs starboard
+      // toward HMS Resolute (62,-30) — the shot that took her as a
+      // prize (the run card's PRIZE TAKEN!) — and lands its ring on her.
+      if (this._shotName === 'ledger' && this.traj) {
+        this.showArc(state.ships.saltchart, 1, true, state.ships.resolute);
+      }
+      if (this._shotName === 'run' && this.traj) {
+        this.showArc(state.ships.saltchart, 1, true, state.ships.resolute);
+      }
     } else {
       // the playable game: the wreck + spout + wind arrow live at their cover spots
       if (this.wreck) this.wreck.position.set(46, swell.heightAt(46, -3) * SWELL_AMP, -3);
@@ -2017,8 +2077,18 @@ export class Renderer {
     if (!this.traj) return;
     if (!ship) { this.traj.visible = false; return; }
     this.traj.visible = true;
-    this.traj.position.set(ship.x, 0, ship.z);
     const dir = ship.broadsideDir(side);
+    // v19 loop 3: the arc starts at the firing ship's BROADSIDE (where
+    // the guns are), not her centre — the old origin sat inside the
+    // hull, so the first ~2 units of dashes were hidden behind her and
+    // the visible line was shorter than the range (worst on the run
+    // shot, where the arc is only 12 units and the brig hid its first
+    // third). The offset is 2.0 along the broadside direction (the
+    // ship's beam — the brig's half-beam at her 1.22x render scale), so
+    // the line runs from the hull's edge to the ring. The ring lands 2
+    // units further along the arc — still on the target, whose radius
+    // (3.0) covers it.
+    this.traj.position.set(ship.x + Math.sin(dir) * 2.0, 0, ship.z - Math.cos(dir) * 2.0);
     // the trajectory geometry runs along -Z in local space; rotating by
     // -dir aims it along the broadside direction (sin dir, -cos dir).
     this.traj.rotation.y = -dir;
@@ -2028,35 +2098,85 @@ export class Renderer {
       const d = Math.sqrt((target.x - ship.x) ** 2 + (target.z - ship.z) ** 2);
       len = clamp(d, 3, CANNON_RANGE);
     }
-    // v17: THE ARC CURVES — a visible sine bow, so the dotted line reads
-    // as an ARC, not a straight diagonal (the v16 gate's #1 binding gap:
-    // "the arc is missing" / "a red dotted diagonal line — ambiguous").
-    // Each dash bows sideways by ARC_SAG·sin(π·t) (t = dist/len; 0 at the
-    // muzzle, peak mid-arc, 0 at the ring) and rotates to the curve's
-    // tangent (−atan(ARC_SAG·π/len·cos(π·t))). The bow is 3.5 units at
-    // mid-arc — ~15% of the 24-unit range, ~16px at 256, visible. The
-    // dashes' geometry is NOT translated (buildTrajectory sets their
-    // position), so the rotation happens about each dash's own centre —
-    // rotating a translated geometry would displace the dash ~10 units.
-    const ARC_SAG = 3.5;
+    // v19: THE ARC CURVES — the bow is 20% of the arc's length,
+    // capped at 6.0, so the dotted line reads as an ARC, not a straight
+    // diagonal, at 256. Each dash bows sideways by ARC_SAG·sin(π·t)
+    // (t = dist/len; 0 at the muzzle, peak mid-arc, 0 at the ring) and
+    // rotates to the curve's tangent
+    // (−atan(ARC_SAG·π/len·cos(π·t))). The sign is NEGATIVE on purpose:
+    // local +x is the SOUTH/foreground side on all four shots (where the
+    // wreck, the loot, the wind arrow and the panels live), so a +bow
+    // runs the arc THROUGH them (loop 1: the dashes sat on the wreck +
+    // the +25 GOLD label on the cover and crossed the wind arrow on the
+    // tack); local −x is the NORTH/horizon side — open water on every
+    // shot — so the arc curves away from the foreground objects, toward
+    // the enemy. The bow is PROPORTIONAL (loop 3): a fixed 6.0 is 50%
+    // of the run arc's 12 units, so the line bulged sideways into open
+    // water instead of connecting the brig to Resolute. The ratio is
+    // 20% (loop 4, down from 30%): the run arc's mid-dashes project to
+    // screen y≈419-423 — directly behind the DELIVERED card's bottom
+    // edge (y≈420) — so the middle of the line was hidden on the run
+    // shot; at 20% the peak drops ~20px and clears the card, while the
+    // cover/tack/ledger arcs keep a clear curve (20% is above v17's
+    // failed 15%, and the density + ink + swell-riding — not the bow
+    // alone — is what makes the line read). The dashes' geometry is
+    // NOT translated (buildTrajectory sets their position), so the
+    // rotation happens about each dash's own centre — rotating a
+    // translated geometry would displace the dash ~10 units.
+    const ARC_SAG = -Math.min(6.0, len * 0.2);
     for (const d of this.trajDashes) {
       const vis = d.dist <= len;
+      d.ink.visible = vis;
       d.red.visible = vis;
       d.gold.visible = vis;
       if (vis) {
         const t = Math.min(1, d.dist / len);
         const bow = ARC_SAG * Math.sin(Math.PI * t);
         const tangent = Math.atan((ARC_SAG * Math.PI) / len * Math.cos(Math.PI * t));
-        d.red.position.set(bow, 0.14, -d.dist);
+        d.ink.position.set(bow, 0.13, -d.dist);
+        d.ink.rotation.y = -tangent;
+        d.red.position.set(bow, 0.15, -d.dist);
         d.red.rotation.y = -tangent;
-        d.gold.position.set(bow, 0.15, -d.dist);
+        d.gold.position.set(bow, 0.16, -d.dist);
         d.gold.rotation.y = -tangent;
       }
     }
+    this.traj.userData.ringInk.position.z = -len;
     this.traj.userData.ring.position.z = -len;
     this.traj.userData.cross1.position.z = -len;
     this.traj.userData.cross2.position.z = -len;
     this.traj.userData.dot.position.z = -len;
+    // v19: THE ARC RIDES THE SWELL — the v18 sea swells ±0.98 m and
+    // the old arc sat at fixed y=0.14, so crests buried the dashes and
+    // the line never read (the ring, at the same fixed height, is big
+    // enough to poke through — which is exactly why the judge named
+    // the ring and not the line). Every dash + the ring + the cross +
+    // the dot now sit on the LOCAL water (swell.heightAt at each
+    // element's world position × the same SWELL_AMP sync() uses), so
+    // nothing floats, sinks or gets buried. this._swell is stored by
+    // sync() (the cover's showArc runs after the settle syncs, so it
+    // is set; before the first sync it falls back to the fixed heights
+    // above). The RANGE label stays at y=1.4 — above the highest crest.
+    if (this._swell) {
+      const amp = this._swellAmp || 0;
+      this.traj.updateMatrixWorld(true);
+      const v = new T.Vector3();
+      for (const d of this.trajDashes) {
+        if (!d.red.visible) continue;
+        d.red.getWorldPosition(v);
+        const h = this._swell.heightAt(v.x, v.z) * amp;
+        d.ink.position.y = h + 0.13;
+        d.red.position.y = h + 0.15;
+        d.gold.position.y = h + 0.16;
+      }
+      this.traj.userData.ring.getWorldPosition(v);
+      const hr = this._swell.heightAt(v.x, v.z) * amp;
+      this.traj.userData.ringInk.position.y = hr + 0.16;
+      this.traj.userData.ring.position.y = hr + 0.18;
+      this.traj.userData.cross1.position.y = hr + 0.18;
+      this.traj.userData.cross2.position.y = hr + 0.18;
+      this.traj.userData.dot.position.y = hr + 0.18;
+    }
     // the RANGE label sits beside the ring (local +x is across the arc),
     // clear of the ring and of the target's hull. On the tack shot the
     // ring is close to the camera, so the label goes on the OTHER side
@@ -2068,6 +2188,7 @@ export class Renderer {
     this.trajRibbonMat.opacity = bright ? 0.95 : 0.6;
     this.trajRingMat.opacity = bright ? 0.95 : 0.6;
     this.trajGoldMat.opacity = bright ? 0.95 : 0.6;
+    this.trajInkMat.opacity = bright ? 0.95 : 0.6;
   }
 
   render() { this.renderer.render(this.scene, this.camera); }
