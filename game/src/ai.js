@@ -205,6 +205,21 @@ export function captainBrain(ctx) {
   // and sail into the rock). Otherwise, if the direct course is
   // head-to-wind, sail the close-hauled angle on the tack that keeps us
   // nearer the waypoint (hysteresis 0.35 rad, so no oscillation).
+  // v13: THE PRIZE DETOUR. A floating prize within 16 units is worth
+  // steering for — but only when the nearest hunter is not close enough
+  // to punish the turn (dCutter > 10) and the captain is not committed
+  // to an island avoid (the avoid point wins; the prize waits). The
+  // prize is real gold/goods, and the detour is a decision: time against
+  // treasure, weighed every step from the live state.
+  if (!ctx._avoid && dCutter > 10 && ctx.loot) {
+    let best = null, bd = 16;
+    for (const l of ctx.loot) {
+      if (l.collected) continue;
+      const d = dist2d(ship.x, ship.z, l.x, l.z);
+      if (d < bd) { bd = d; best = l; }
+    }
+    if (best) wp = { x: best.x, z: best.z };
+  }
   const directRel = Math.abs(angleDiff(toWp, wind.from));
   if (ctx._avoid) {
     // v8: the avoid point can sit HEAD-TO-WIND — steering DIRECTLY at

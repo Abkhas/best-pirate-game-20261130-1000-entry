@@ -21,6 +21,20 @@ export const CRATE_KN = 0.13; // knots of speed each crate costs (the weight)
 export const RUN_GOAL_GOLD = 500; // gold for the 3-port run — the stated target
 export const JETTISON_BURST_KN = 2.0;
 export const JETTISON_BURST_S = 8;
+// v13: THE SHIPYARD. Gull Rock's yard is a real shop with named prices
+// and real effects — the ledger shot's MARKET & SHIPYARD screen reads
+// these constants, and the port call spends real gold on them. A cannon
+// slot is always worth buying (+1 ball/broadside); hull repair and
+// sailcloth only fire when the brig is actually hurt (at the leg-1 port
+// call she is undamaged, so they stand as real offers the captain would
+// take in a later leg or after a hard fight).
+export const CANNON_SLOT_PRICE = 40; // gold per cannon slot fitted
+export const YARD_CANNON_SLOTS = 2; // the yard can fit at most 2 slots per call
+export const HULL_REPAIR_PRICE = 30; // gold per hull repair
+export const HULL_REPAIR_AMOUNT = 25; // hull points a repair restores
+export const SAILCLOTH_PRICE = 25; // gold per sailcloth
+export const SAILCLOTH_AMOUNT = 20; // sail points a sailcloth restores
+export const PORT_CALL_SELL_MAX = 4; // crates of tea a port call sells (v4: 2 — the yard needs the gold)
 
 export class Hold {
   constructor(tea = 8, spice = 6, cannon = 6, berth = 4) {
@@ -107,13 +121,14 @@ export class Hold {
   }
 
   /**
-   * A port call (v4): sell up to `n` crates of tea at a port's price.
+   * A port call (v4): sell up to `maxSell` crates of tea at a port's price.
    * Gull Rock pays 20 a crate for tea (less than Spice Isle's 25 — the
    * far island pays best, but a call now is money in hand and a lighter
    * ship for the run home). Returns { sold, gold } or null.
+   * v13: maxSell is 4 (was 2) — the shipyard needs the gold in hand.
    */
-  portCall(port, price) {
-    const sold = Math.min(2, this.tea);
+  portCall(port, price, maxSell = PORT_CALL_SELL_MAX) {
+    const sold = Math.min(maxSell, this.tea);
     if (sold <= 0) return null;
     const gold = sold * price;
     this.tea -= sold;

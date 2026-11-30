@@ -840,6 +840,74 @@ export class Renderer {
     this.traj.visible = false;
     this.scene.add(this.traj);
     this.pools = this.buildPools();
+    // v13: floating loot — the prizes adrift on the water (dropped where
+    // an enemy was raked). A pool of six, one per prize the sea can hold.
+    this.lootMeshes = this.buildLoot();
+  }
+
+  /**
+   * v13: THE PRIZE ON THE WATER. A floating pickup is a gold-ringed
+   * barrel (a treasure chest would read as a box; a barrel with brass
+   * bands reads as cargo) inside a flat gold ring on the water — the
+   * ring is the "collect me" marker, readable at 256 — with its value
+   * floating above it on a parchment label (the loot table's label,
+   * never invented). The label reads at 768; the ring + barrel read at 256.
+   */
+  buildLoot() {
+    const meshes = [];
+    // one label texture per loot kind — the value on the water is the
+    // loot table's label (loot.js LOOT_TABLE), never invented
+    const labelTex = (text) => {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f2e7c4';
+      g.beginPath(); g.roundRect(6, 14, 500, 100, 18); g.fill();
+      g.strokeStyle = '#7a5c2e'; g.lineWidth = 5; g.stroke();
+      g.fillStyle = '#2a1a12';
+      g.font = 'bold 56px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, 256, 66);
+      const t = new T.CanvasTexture(c);
+      t.colorSpace = T.SRGBColorSpace;
+      return t;
+    };
+    const labels = { vigilant: labelTex('+25 GOLD'), resolute: labelTex('+15 GOLD · 1 SPICE') };
+    const barrelGeo = new T.CylinderGeometry(0.45, 0.5, 0.7, 10);
+    const barrelMat = lambert({ color: 0x8a5a2e });
+    const bandGeo = new T.TorusGeometry(0.48, 0.06, 6, 16);
+    const bandMat = new T.MeshBasicMaterial({ color: 0xc8a83a });
+    const ringGeo = new T.TorusGeometry(1.2, 0.12, 8, 24);
+    const ringMat = new T.MeshBasicMaterial({ color: 0xe8b23a });
+    for (let i = 0; i < 6; i++) {
+      const grp = new T.Group();
+      const barrel = new T.Mesh(barrelGeo, barrelMat);
+      barrel.position.y = 0.35;
+      grp.add(barrel);
+      grp.add(outlineOf(barrel, 1.06));
+      for (const by of [0.15, 0.55]) {
+        const band = new T.Mesh(bandGeo, bandMat);
+        band.rotation.x = Math.PI / 2;
+        band.position.y = by;
+        grp.add(band);
+      }
+      const ring = new T.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.12;
+      grp.add(ring);
+      // the label sprite — the prize's VALUE, readable at a glance. It
+      // is a tag, not a sail: depthTest off so a ship's sail never hides
+      // half of it (the (22,-10) tack spot and the (30,-10) ledger spot
+      // both lost their left edge behind a sail). The barrel + ring stay
+      // ordinary 3D — they sit on the water and can be occluded.
+      const sprite = new T.Sprite(new T.SpriteMaterial({ map: labels.vigilant, transparent: true, depthWrite: false, depthTest: false }));
+      sprite.scale.set(6.5, 1.6, 1);
+      sprite.position.y = 2.2;
+      grp.add(sprite);
+      grp.visible = false;
+      this.scene.add(grp);
+      meshes.push({ group: grp, sprite, labels });
+    }
+    return meshes;
   }
 
   buildIsland(isl) {
@@ -1088,6 +1156,24 @@ export class Renderer {
     }
     // storm front advances on the horizon
     if (this.stormMesh) this.stormMesh.position.z = storm.z;
+    // v13: floating loot — the prizes adrift on the water (dropped where
+    // an enemy was raked). Each prize is a gold-ringed barrel with its
+    // value floating above it; the ring + barrel read as a pickup at 256,
+    // the label reads at 768. The prize bobs on the swell.
+    if (this.lootMeshes && state.loot) {
+      let li = 0;
+      for (const prize of state.loot) {
+        if (prize.collected || li >= this.lootMeshes.length) continue;
+        const m = this.lootMeshes[li];
+        m.group.visible = true;
+        const bob = Math.sin(state.time * 2 + li * 1.3) * 0.12;
+        m.group.position.set(prize.x, swell.heightAt(prize.x, prize.z) + 0.15 + bob, prize.z);
+        const want = m.labels[prize.from] || m.labels.vigilant;
+        if (m.sprite.material.map !== want) { m.sprite.material.map = want; m.sprite.material.needsUpdate = true; }
+        li++;
+      }
+      for (; li < this.lootMeshes.length; li++) this.lootMeshes[li].group.visible = false;
+    }
     // ships
     for (const key of ['saltchart', 'vigilant', 'resolute']) {
       const ship = ships[key];

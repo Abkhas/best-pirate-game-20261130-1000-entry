@@ -2,8 +2,8 @@
   "seed": 7,
   "leg": 1,
   "result": "delivered",
-  "duration_s": 55.3,
-  "steps": 1659,
+  "duration_s": 54.8,
+  "steps": 1645,
   "trace": [
     {
       "t": 5,
@@ -27,122 +27,136 @@
     },
     {
       "t": 15,
-      "x": -18.8,
-      "z": 24.9,
+      "x": -18.3,
+      "z": 24.1,
       "hdg": 0.64,
-      "spd": 8.2,
+      "spd": 8.6,
       "wp": 2,
       "sail": 97,
-      "hull": 95
+      "hull": 96
     },
     {
       "t": 20,
-      "x": -1.6,
-      "z": 8.4,
-      "hdg": 1.16,
-      "spd": 10.2,
+      "x": 0.3,
+      "z": 7.6,
+      "hdg": 1.18,
+      "spd": 10.1,
       "wp": 3,
-      "sail": 98,
+      "sail": 88,
       "hull": 99
     },
     {
       "t": 25,
-      "x": 21,
-      "z": -2.7,
-      "hdg": 0.44,
-      "spd": 7.7,
+      "x": 21.7,
+      "z": -4.6,
+      "hdg": 0.27,
+      "spd": 7.2,
       "wp": 3,
       "sail": 90,
       "hull": 100
     },
     {
       "t": 30,
-      "x": 19.7,
-      "z": -18.9,
-      "hdg": -0.91,
-      "spd": 3.7,
+      "x": 18.9,
+      "z": -19.5,
+      "hdg": -1.06,
+      "spd": 3,
       "wp": 3,
       "sail": 91,
       "hull": 100
     },
     {
       "t": 35,
-      "x": 9.6,
-      "z": -18,
-      "hdg": -2.41,
-      "spd": 6.2,
+      "x": 8.1,
+      "z": -15.3,
+      "hdg": -2.85,
+      "spd": 7,
       "wp": 3,
       "sail": 80,
       "hull": 87
     },
     {
       "t": 40,
-      "x": 12.8,
-      "z": -9.1,
-      "hdg": -3.92,
-      "spd": 3,
+      "x": 14.2,
+      "z": -7.6,
+      "hdg": -3.98,
+      "spd": 3.9,
       "wp": 3,
       "sail": 78,
-      "hull": 83
+      "hull": 84
     },
     {
       "t": 45,
-      "x": 25.1,
-      "z": -3.7,
-      "hdg": -5.07,
-      "spd": 7.5,
-      "wp": 3,
-      "sail": 79,
-      "hull": 86
+      "x": 28.7,
+      "z": -6.5,
+      "hdg": -5.64,
+      "spd": 8.4,
+      "wp": 4,
+      "sail": 59,
+      "hull": 87
     },
     {
       "t": 50,
-      "x": 36.6,
-      "z": -23.3,
-      "hdg": -5.82,
+      "x": 39.2,
+      "z": -27,
+      "hdg": -5.52,
       "spd": 7.7,
       "wp": 5,
-      "sail": 80,
-      "hull": 90
-    },
-    {
-      "t": 55,
-      "x": 55.8,
-      "z": -37.5,
-      "hdg": -4.74,
-      "spd": 9.8,
-      "wp": 5,
-      "sail": 81,
-      "hull": 95
+      "sail": 60,
+      "hull": 92
     }
   ],
   "brig": {
-    "hull": 95,
-    "sail": 81,
-    "x": 57.4,
+    "hull": 96,
+    "sail": 61,
+    "x": 57.3,
     "z": -37.5
   },
   "cutter": {
-    "hull": 88,
-    "sail": 15
+    "hull": 90,
+    "sail": 10
   },
   "resolute": {
-    "hull": 52,
-    "sail": 24
+    "hull": 54,
+    "sail": 0
   },
-  "morale": 75,
+  "morale": 74,
   "upgradeDone": true,
+  "day": 3,
+  "loot": {
+    "dropped": 4,
+    "collected": 4,
+    "gold": 70,
+    "spice": 3
+  },
+  "shipyard": {
+    "port": "GULL ROCK",
+    "sold": 4,
+    "gold": 80,
+    "bought": [
+      {
+        "item": "CANNON SLOT",
+        "gold": 40,
+        "effect": "+1 BALL/BROADSIDE"
+      },
+      {
+        "item": "CANNON SLOT",
+        "gold": 40,
+        "effect": "+1 BALL/BROADSIDE"
+      }
+    ]
+  },
   "hold": {
     "tea": 0,
     "spice": 0,
-    "gold": 340,
-    "delivered": 10,
+    "gold": 480,
+    "delivered": 11,
     "jettisoned": 2
   },
   "ammoUsed": {
     "round": 1,
     "chain": 2,
-    "grape": 6
+    "grape": 5
   },
   "stations": {
     "guns": 6,
@@ -152,8 +166,8 @@
   "portCalls": [
     {
       "port": "GULL ROCK",
-      "sold": 2,
-      "gold": 40
+      "sold": 4,
+      "gold": 80
     }
   ],
   "events": [
@@ -182,8 +196,8 @@
       "t": 7.77,
       "type": "port-call",
       "port": "GULL ROCK",
-      "sold": 2,
-      "gold": 40
+      "sold": 4,
+      "gold": 80
     },
     {
       "t": 7.77,
@@ -192,6 +206,25 @@
       "port": "GULL ROCK",
       "gold": 40,
       "balls": 9
+    },
+    {
+      "t": 7.77,
+      "type": "upgrade",
+      "item": "CANNON SLOT",
+      "port": "GULL ROCK",
+      "gold": 40,
+      "balls": 10
+    },
+    {
+      "t": 7.77,
+      "type": "shipyard",
+      "port": "GULL ROCK",
+      "sold": 4,
+      "gold": 80,
+      "bought": [
+        "CANNON SLOT",
+        "CANNON SLOT"
+      ]
     },
     {
       "t": 7.9,
@@ -204,35 +237,52 @@
       "t": 9.63,
       "type": "fire",
       "side": "port",
-      "balls": 9,
+      "balls": 10,
       "raking": false,
       "ammo": "grape"
     },
     {
       "t": 9.63,
       "type": "broadside-hits",
-      "n": 9,
-      "cutterHull": 93
+      "n": 10,
+      "cutterHull": 90
     },
     {
       "t": 10.17,
       "type": "fire",
       "side": "starboard",
-      "balls": 9,
+      "balls": 10,
       "raking": true,
       "ammo": "grape"
     },
     {
       "t": 10.17,
       "type": "rake",
-      "n": 9,
-      "cutterSail": 19
+      "n": 10,
+      "cutterSail": 10
+    },
+    {
+      "t": 10.17,
+      "type": "loot-dropped",
+      "from": "vigilant",
+      "gold": 25,
+      "spice": 0,
+      "x": -36.4,
+      "z": 40.3
     },
     {
       "t": 10.17,
       "type": "broadside-hits",
-      "n": 9,
-      "cutterHull": 93
+      "n": 10,
+      "cutterHull": 90
+    },
+    {
+      "t": 10.17,
+      "type": "loot-collected",
+      "from": "vigilant",
+      "gold": 25,
+      "spice": 0,
+      "lootGold": 25
     },
     {
       "t": 10.37,
@@ -252,27 +302,27 @@
       "morale": 74
     },
     {
-      "t": 14,
+      "t": 13.77,
       "type": "stations",
       "guns": 6,
       "sails": 5,
       "repair": 3
     },
     {
-      "t": 15.9,
+      "t": 15.63,
       "type": "resolute-fire",
       "side": "port",
       "balls": 3
     },
     {
-      "t": 16.9,
+      "t": 16.87,
       "type": "stations",
       "guns": 8,
       "sails": 4,
       "repair": 2
     },
     {
-      "t": 17.77,
+      "t": 17.47,
       "type": "waypoint",
       "idx": 3
     },
@@ -280,209 +330,279 @@
       "t": 18.4,
       "type": "fire",
       "side": "port",
-      "balls": 9,
-      "raking": false,
+      "balls": 10,
+      "raking": true,
       "ammo": "grape"
     },
     {
       "t": 18.4,
-      "type": "broadside-hits",
-      "n": 5,
-      "cutterHull": 93
+      "type": "rake",
+      "n": 3,
+      "cutterSail": 82
     },
     {
-      "t": 20.03,
+      "t": 18.4,
+      "type": "loot-dropped",
+      "from": "resolute",
+      "gold": 15,
+      "spice": 1,
+      "x": -6.9,
+      "z": 8
+    },
+    {
+      "t": 18.4,
+      "type": "broadside-hits",
+      "n": 3,
+      "cutterHull": 90
+    },
+    {
+      "t": 18.4,
+      "type": "loot-collected",
+      "from": "resolute",
+      "gold": 15,
+      "spice": 1,
+      "lootGold": 40
+    },
+    {
+      "t": 18.43,
+      "type": "rake",
+      "n": 1,
+      "cutterSail": 76
+    },
+    {
+      "t": 18.43,
+      "type": "loot-dropped",
+      "from": "resolute",
+      "gold": 15,
+      "spice": 1,
+      "x": -6.9,
+      "z": 8
+    },
+    {
+      "t": 18.43,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 90
+    },
+    {
+      "t": 18.43,
+      "type": "loot-collected",
+      "from": "resolute",
+      "gold": 15,
+      "spice": 1,
+      "lootGold": 55
+    },
+    {
+      "t": 19.67,
+      "type": "resolute-fire",
+      "side": "starboard",
+      "balls": 2
+    },
+    {
+      "t": 19.8,
+      "type": "hits-taken",
+      "n": 1,
+      "morale": 78
+    },
+    {
+      "t": 20.73,
       "type": "stations",
       "guns": 6,
       "sails": 5,
       "repair": 3
     },
     {
-      "t": 20.3,
-      "type": "resolute-fire",
-      "side": "starboard",
-      "balls": 3
+      "t": 30.4,
+      "type": "fire",
+      "side": "port",
+      "balls": 10,
+      "raking": false,
+      "ammo": "chain"
     },
     {
-      "t": 20.8,
-      "type": "hits-taken",
-      "n": 1,
-      "morale": 72
-    },
-    {
-      "t": 31.17,
+      "t": 30.57,
       "type": "stations",
       "guns": 8,
       "sails": 4,
       "repair": 2
     },
     {
-      "t": 31.6,
+      "t": 30.7,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 90
+    },
+    {
+      "t": 31.03,
       "type": "jettison",
       "kind": "tea",
       "cratesLeft": 11
     },
     {
-      "t": 32.73,
-      "type": "fire",
-      "side": "starboard",
-      "balls": 9,
-      "raking": false,
-      "ammo": "grape"
-    },
-    {
-      "t": 32.73,
+      "t": 32.17,
       "type": "resolute-fire",
       "side": "starboard",
       "balls": 3
     },
     {
-      "t": 32.73,
+      "t": 32.17,
       "type": "hits-taken",
       "n": 3,
-      "morale": 66
+      "morale": 72
     },
     {
-      "t": 32.73,
-      "type": "broadside-hits",
-      "n": 9,
-      "cutterHull": 93
-    },
-    {
-      "t": 34.23,
+      "t": 32.23,
       "type": "fire",
-      "side": "port",
-      "balls": 9,
-      "raking": true,
-      "ammo": "chain"
+      "side": "starboard",
+      "balls": 10,
+      "raking": false,
+      "ammo": "grape"
     },
     {
-      "t": 34.5,
-      "type": "rake",
-      "n": 1,
-      "cutterSail": 42
-    },
-    {
-      "t": 34.5,
+      "t": 32.23,
       "type": "broadside-hits",
-      "n": 1,
-      "cutterHull": 93
+      "n": 10,
+      "cutterHull": 90
     },
     {
-      "t": 34.67,
+      "t": 34.17,
       "type": "stations",
       "guns": 6,
       "sails": 5,
       "repair": 3
     },
     {
-      "t": 36.77,
+      "t": 34.53,
+      "type": "fire",
+      "side": "port",
+      "balls": 10,
+      "raking": true,
+      "ammo": "round"
+    },
+    {
+      "t": 34.93,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 90
+    },
+    {
+      "t": 34.97,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 90
+    },
+    {
+      "t": 35,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 90
+    },
+    {
+      "t": 35.93,
+      "type": "aground",
+      "where": "WRECK REEF"
+    },
+    {
+      "t": 37.67,
       "type": "stations",
       "guns": 8,
       "sails": 4,
       "repair": 2
     },
     {
-      "t": 36.8,
-      "type": "aground",
-      "where": "WRECK REEF"
-    },
-    {
-      "t": 38.77,
+      "t": 38.2,
       "type": "resolute-fire",
       "side": "starboard",
-      "balls": 2
+      "balls": 3
     },
     {
-      "t": 38.8,
+      "t": 38.43,
       "type": "hits-taken",
       "n": 1,
-      "morale": 67
+      "morale": 70
     },
     {
-      "t": 38.87,
-      "type": "fire",
-      "side": "starboard",
-      "balls": 9,
-      "raking": false,
-      "ammo": "grape"
-    },
-    {
-      "t": 38.93,
-      "type": "broadside-hits",
-      "n": 2,
-      "cutterHull": 93
-    },
-    {
-      "t": 39.63,
+      "t": 39.07,
       "type": "jettison",
       "kind": "tea",
       "cratesLeft": 10
     },
     {
-      "t": 40.87,
+      "t": 41.23,
       "type": "fire",
       "side": "starboard",
-      "balls": 9,
+      "balls": 10,
       "raking": true,
       "ammo": "grape"
     },
     {
-      "t": 40.97,
+      "t": 41.23,
       "type": "rake",
-      "n": 2,
-      "cutterSail": 24
+      "n": 10,
+      "cutterSail": 0
     },
     {
-      "t": 40.97,
+      "t": 41.23,
+      "type": "loot-dropped",
+      "from": "resolute",
+      "gold": 15,
+      "spice": 1,
+      "x": 16.4,
+      "z": -5.6
+    },
+    {
+      "t": 41.23,
       "type": "broadside-hits",
-      "n": 2,
-      "cutterHull": 93
+      "n": 10,
+      "cutterHull": 90
     },
     {
-      "t": 44.8,
+      "t": 41.23,
+      "type": "loot-collected",
+      "from": "resolute",
+      "gold": 15,
+      "spice": 1,
+      "lootGold": 70
+    },
+    {
+      "t": 41.53,
       "type": "resolute-fire",
-      "side": "starboard",
+      "side": "port",
       "balls": 2
     },
     {
-      "t": 45.27,
-      "type": "waypoint",
-      "idx": 4
+      "t": 41.53,
+      "type": "hits-taken",
+      "n": 2,
+      "morale": 69
     },
     {
-      "t": 45.57,
-      "type": "fire",
-      "side": "port",
-      "balls": 9,
-      "raking": false,
-      "ammo": "round"
-    },
-    {
-      "t": 45.8,
-      "type": "broadside-hits",
-      "n": 1,
-      "cutterHull": 88
-    },
-    {
-      "t": 47.6,
+      "t": 44.03,
       "type": "stations",
       "guns": 6,
       "sails": 5,
       "repair": 3
     },
     {
-      "t": 49.77,
+      "t": 44.2,
+      "type": "waypoint",
+      "idx": 4
+    },
+    {
+      "t": 48.67,
       "type": "waypoint",
       "idx": 5
     },
     {
-      "t": 55.3,
+      "t": 54.83,
       "type": "delivered",
-      "paid": 340,
-      "gold": 340,
-      "duration": 55.3
+      "paid": 410,
+      "gold": 480,
+      "duration": 54.8,
+      "day": 3,
+      "lootGold": 70,
+      "lootCount": 4
     }
   ],
-  "eventCount": 50
+  "eventCount": 63
 }

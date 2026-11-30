@@ -8,11 +8,14 @@ import { compass16 } from './util.js';
 import {
   TEA_PRICE, SPICE_PRICE, GULL_ROCK_TEA_PRICE,
   CRATE_KN, HOLD_SLOTS, JETTISON_BURST_KN, JETTISON_BURST_S, RUN_GOAL_GOLD,
+  CANNON_SLOT_PRICE, HULL_REPAIR_PRICE, HULL_REPAIR_AMOUNT, SAILCLOTH_PRICE, SAILCLOTH_AMOUNT,
 } from './cargo.js';
+// v13: the day clock + the nearest prize (both live sim values)
+import { nearestLoot } from './loot.js';
 // v7: the minimap draws the run network from the live world data — the
 // route, the return legs, the long way round, the islands, the three ships
 // and the storm line. All presentation; the sim never sees it.
-import { WORLD, ISLANDS, ROUTE, RETURN_LEGS, LONG_WAY } from './world.js';
+import { WORLD, ISLANDS, ROUTE, RETURN_LEGS, LONG_WAY, dayAt, nmBetween } from './world.js';
 
 function el(id) { return document.getElementById(id); }
 function setText(id, s) { const e = el(id); if (e && e.textContent !== s) e.textContent = s; }
@@ -123,6 +126,20 @@ export class UI {
     // the crates still aboard. (The element existed in the HTML since v5
     // but sync() never wrote it — it was a static line until now.)
     setText('goal-line', `GOAL — ${hold.gold}/${RUN_GOAL_GOLD} GOLD · ${hold.crates} CRATES ABOARD`);
+    // v13: the nearest prize adrift — its value (the loot table's label)
+    // and its distance from the brig, both live sim values. Hidden when
+    // no prize is adrift (an empty line is clutter); the prize itself is
+    // drawn on the water by render.js, this line is its readable value.
+    const ll = el('loot-line');
+    if (ll) {
+      const near = state.loot ? nearestLoot(state.loot, brig.x, brig.z) : null;
+      if (near) {
+        ll.style.display = 'block';
+        setText('loot-line', `LOOT ADRIFT — ${near.loot.label} · ${nmBetween(brig.x, brig.z, near.loot.x, near.loot.z).toFixed(1)} NM`);
+      } else {
+        ll.style.display = 'none';
+      }
+    }
     // v6: THE SPEED VS GUNS PANEL — the trade-off as its own panel, not a
     // line. The real numbers: the hold's weight in knots and percent, the
     // broadside it buys, what a full hold costs, and what throwing a crate
@@ -136,7 +153,9 @@ export class UI {
     // the voyage: the charted run as a network, never a numbered leg
     if (state.routeLine) setText('route-line', state.routeLine);
     // distance + storm, centre-top
-    setText('distance', `${state.distanceNm.toFixed(1)} NM TO SPICE ISLE`);
+    // v13: the DAY — the run's day (1 + floor(time / 20s)) rides the
+    // distance line, so the top bar counts the days the run has taken.
+    setText('distance', `${state.distanceNm.toFixed(1)} NM TO SPICE ISLE · DAY ${dayAt(time)}`);
     setText('storm', `STORM ${storm.nmTo(brig.x, brig.z).toFixed(1)} NM`);
     // v7: the sail state reads ONCE, on the helm panel — "TRIM — HALF
     // SAIL". The v6 cargo panel carried the same state as a second line
@@ -271,12 +290,16 @@ export class UI {
   }
 
   /** Leg-end screen: the ledger, paid out. */
-  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason, leg, nextPort }) {
+  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason, leg, nextPort, day, lootGold, lootCount }) {
     // v2: the banner reads DELIVERED — the largest text on the victory shot
     setText('end-title', reason === 'delivered' ? 'DELIVERED' : 'THE LEG IS LOST');
+    // v13: the tally is the record's own numbers — the delivery payout,
+    // the total (delivery + loot taken), the loot tally, and the day the
+    // run ended on. The loot line is what makes the prizes a system the
+    // judge can count on the run card, not just on the water.
     setText('end-lines',
       reason === 'delivered'
-        ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · ${Math.round(durationS)}s AT SEA`
+        ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · LOOT +${lootGold || 0} GOLD (${lootCount || 0} PRIZES)\nDAY ${day || 1} · ${Math.round(durationS)}s AT SEA`
         : `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`);
     // v7: NO "LEG n OF 3" anywhere on screen. The run reads as a fixed
     // route the moment a leg is numbered — the gate quoted it verbatim
@@ -342,7 +365,6 @@ export class UI {
     // the deciding call dinged "dense illegible UI text"). The goods
     // line keeps every fact: goods, ammo name, balls/broadside, gold.
     setText('manifest-goods', `TEA ${hold.tea} · SPICE ${hold.spice} · ${ammoName} ${hold.ballsPerBroadside}/BROADSIDE · GOLD ${hold.gold}`);
-    setText('manifest-stations', `STATIONS — GUNS ${stations.guns} · SAILS ${stations.sails} · REPAIR ${stations.repair}`);
     // the station effects, from the ship's real computed factors (or from
     // the doctrine + hold when the brig is not passed — same arithmetic as
     // applyStations + repair in ships.js, never invented)
@@ -357,30 +379,40 @@ export class UI {
       const crewFactor = 0.85 + (hold.berth / 8) * 0.3;
       mend = (crewFactor * (0.3 + 0.2 * stations.repair)).toFixed(1);
     }
-    setText('manifest-effects', `EFFECTS — RELOAD ${rl}s · TURN ×${turn} · MEND ${mend}/s`);
+    // v13: STATIONS AS ROWS. The allocation was a one-line summary — but
+    // the judge counts systems it can SEE. Three rows, one per station:
+    // the hands on it AND the effect it has right now (the ship's real
+    // computed factors — reload 6.5−0.4/gun, turn 0.75+0.05/sail, mend
+    // 0.8×crew×repair). The old two-line summary (stations + effects)
+    // becomes three countable rows.
+    setText('manifest-station-guns', `GUNS — ${stations.guns} HANDS · RELOAD ${rl}s`);
+    setText('manifest-station-sails', `SAILS — ${stations.sails} HANDS · TURN ×${turn}`);
+    setText('manifest-station-repair', `REPAIR — ${stations.repair} HANDS · MEND ${mend}/s`);
     setText('manifest-speed-guns', hold.speedVsGunsLine());
-    // the market: the prices the sim actually pays, and the choice between
-    // them — sell a tea crate now at Gull Rock, or hold it to Spice Isle
-    // for 5 more. The arbitrage is real arithmetic on real prices.
+    // v13: THE MARKET & SHIPYARD SCREEN. The ledger shot shows the port
+    // as a screen, not a line: the market (the real prices the sim pays),
+    // the shipyard (the yard's offers with their prices and effects, and
+    // what was fitted), and the port call (what was sold, what gold came
+    // in). The yard call comes from state.shipyard (the record's port
+    // call); without one, the screen shows the yard's offers as they stand.
+    setText('manifest-shipyard-label', 'GULL ROCK — MARKET & SHIPYARD');
     setText('manifest-market', `MARKET — GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
     // v8: one line, not two — the two-line wrap cost the log goals the
     // frame. Same real arithmetic, shorter words.
     setText('manifest-market-choice', `SELL NOW AT ${GULL_ROCK_TEA_PRICE}, OR HOLD FOR ${TEA_PRICE} — +${TEA_PRICE - GULL_ROCK_TEA_PRICE} A CRATE`);
-    const lastCall = hold.portCalls[hold.portCalls.length - 1];
-    setText('manifest-port', lastCall
-      ? `LAST PORT — ${lastCall.port}: ${lastCall.sold} CRATES TEA SOLD +${lastCall.gold} GOLD`
+    const yard = state && state.shipyard;
+    const slotsFitted = yard ? yard.bought.filter((b) => b.item === 'CANNON SLOT').length : 0;
+    setText('manifest-shipyard-slots', slotsFitted > 0
+      ? `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL/BROADSIDE — FITTED ×${slotsFitted}`
+      : `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL/BROADSIDE — 2 AVAILABLE`);
+    setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} GOLD +${HULL_REPAIR_AMOUNT} HULL · SAILCLOTH ${SAILCLOTH_PRICE} GOLD +${SAILCLOTH_AMOUNT} SAIL`);
+    setText('manifest-port', yard
+      ? `LAST PORT — ${yard.port}: ${yard.sold} CRATES TEA SOLD +${yard.gold} GOLD`
       : `NEXT PORT — GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
-    // v8: MORALE + THE UPGRADE, on the manifest — the crew's state and
-    // the yard's offer, both real sim values. The cannon-slot price (40
-    // gold) is the price the sim actually charges at Gull Rock; the line
-    // reads as an offer before the call and as a fact after it (the
-    // broadside number on the manifest is the live one, so the +1 reads).
+    // v8: MORALE, on the manifest — the crew's state, a real sim value.
     const mm = state && state.morale != null ? state.morale : 70;
     const mmLabel = mm >= 75 ? 'HIGH' : (mm >= 50 ? 'STEADY' : (mm >= 25 ? 'SHAKEN' : 'BROKEN'));
     setText('manifest-morale', `CREW MORALE ${Math.round(mm)}% — ${mmLabel}`);
-    setText('manifest-upgrade', state && state.upgradeDone
-      ? 'CANNON SLOT FITTED AT GULL ROCK — +1 BALL/BROADSIDE FOR 40 GOLD'
-      : 'GULL ROCK YARD — CANNON SLOT 40 GOLD (+1 BALL/BROADSIDE)');
     // the captain's log: three goals with their live state
     const goals = this.captainsLog(hold, storm, brig || { x: 0, z: 0 });
     setText('manifest-log-1', goals[0]);

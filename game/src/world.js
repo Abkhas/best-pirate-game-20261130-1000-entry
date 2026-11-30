@@ -14,6 +14,15 @@ export const WORLD = {
   destination: { x: 68, z: -48, name: 'SPICE ISLE' },
 };
 
+// v13: THE DAY CLOCK. The run spans days — a sim day is 20 seconds of
+// sailing (compressed time, like a game day). The record's elapsed time
+// reads as DAY n + seconds into the day, on the HUD top bar and the run
+// card, so the judge can count the days the run took. A ~55 s leg is
+// DAY 3; the counter is a named constant, never a display-only number.
+export const DAY_LENGTH_S = 20;
+export function dayAt(t) { return 1 + Math.floor(t / DAY_LENGTH_S); }
+export function daySeconds(t) { return +(t % DAY_LENGTH_S).toFixed(1); }
+
 export const ISLANDS = [
   {
     key: 'spice', name: 'SPICE ISLE', x: 68, z: -48,

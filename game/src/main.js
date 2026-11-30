@@ -13,9 +13,10 @@
 import { Ship, TRIM } from './ships.js';
 import { Wind, Swell } from './sea.js';
 import { Battery, arcFor, CANNON_RANGE } from './cannons.js';
-import { Hold, JETTISON_BURST_S, GULL_ROCK_TEA_PRICE } from './cargo.js';
+import { Hold, JETTISON_BURST_S, GULL_ROCK_TEA_PRICE, CANNON_SLOT_PRICE, YARD_CANNON_SLOTS, HULL_REPAIR_PRICE, HULL_REPAIR_AMOUNT, SAILCLOTH_PRICE, SAILCLOTH_AMOUNT } from './cargo.js';
+import { dropLoot, collectLoot, LOOT_COLLECT_RADIUS } from './loot.js';
 import { cutterBrain, captainBrain } from './ai.js';
-import { StormFront, WORLD, ROUTE, ISLANDS, agroundAt, inAnchorage, nmBetween } from './world.js';
+import { StormFront, WORLD, ROUTE, ISLANDS, agroundAt, inAnchorage, nmBetween, dayAt } from './world.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { Sound } from './sound.js';
@@ -56,6 +57,15 @@ export function makeState(seed, legNo) {
     // mend rate through moraleFactor (0.93..1.03). Shown as a bar.
     morale: 70,
     upgradeDone: false, // Gull Rock hull repair, once a leg
+    // v13: FLOATING LOOT + THE SHIPYARD. The loot adrift on the water
+    // (dropped where an enemy was raked), the gold/spice taken from it,
+    // and the yard call at Gull Rock (what the port call sold, what the
+    // yard fitted). The record carries all three; the ledger shot's
+    // MARKET & SHIPYARD screen reads the yard call, the HUD reads the
+    // nearest prize, the run card tallies the loot taken.
+    loot: [],
+    lootGold: 0, lootSpice: 0, lootCount: 0,
+    shipyard: null,
     // v4 depth systems: crew stations (hands divided GUNS/SAILS/REPAIR)
     // and the broadside ammo (round/chain/grape). The captain sets both
     // from the state of the fight; the player sets them with 1/2/3 and
@@ -138,6 +148,8 @@ export function stepSim(state, dt, control) {
     cctx.ship = brig; cctx.target = WORLD.destination; cctx.wind = wind;
     cctx.battery = battery; cctx.hold = hold; cctx.cutter = nearest;
     cctx.rng = state.rng; cctx.time = state.time; cctx.waypoint = state.waypoint;
+    // v13: the captain sees the prizes adrift — the loot-seek is her call
+    cctx.loot = state.loot;
     const out = captainBrain(cctx);
     // the captain's doctrine: stations + ammo, applied to the brig
     if (out.stations) {
@@ -163,20 +175,46 @@ export function stepSim(state, dt, control) {
         window.__ui && window.__ui.callout(`PORT CALL — GULL ROCK +${call.gold} GOLD`, state.time);
         // v8: money in hand lifts the crew (+5 morale, a real event)
         state.morale = clamp(state.morale + 5, 0, 100);
-        // v8: THE UPGRADE — Gull Rock's yard fits a CANNON SLOT for 40
-        // gold, once a leg: +1 ball per broadside for the rest of the
-        // run, a real price for a real sim effect (hold.cannon +1, so
-        // ballsPerBroadside rises — the manifest and the HUD read the
-        // new number live). The v5 shop line's price, made real. (The
-        // first attempt was a hull repair — but the brig passes Gull
-        // Rock at t≈8, undamaged, so the repair could never fire; the
-        // cannon slot is worth buying whenever the gold is in hand.)
-        if (!state.upgradeDone && state.hold.gold >= 40) {
-          state.upgradeDone = true;
-          state.hold.gold -= 40;
+        // v13: THE SHIPYARD — Gull Rock's yard is a real shop, not a
+        // single offer. The port call sells up to 4 tea (PORT_CALL_SELL_MAX)
+        // and the captain spends the gold in hand in priority order:
+        // cannon slots (up to YARD_CANNON_SLOTS per call, 40 gold each,
+        // +1 ball/broadside — the v8 upgrade, now a named price), then
+        // hull repair (30 gold, +25 hull, only when hurt), then sailcloth
+        // (25 gold, +20 sail, only when torn). Every purchase is a real
+        // sim effect with a real event; the yard's offers and what was
+        // fitted are what the ledger shot's MARKET & SHIPYARD screen shows.
+        // (At the leg-1 port call the brig is undamaged, so hull repair
+        // and sailcloth stand as real offers the captain would take in a
+        // later leg or after a hard fight — never invented, never charged.)
+        const yard = { port: 'GULL ROCK', sold: call.sold, gold: call.gold, bought: [] };
+        let slots = 0;
+        while (slots < YARD_CANNON_SLOTS && state.hold.gold >= CANNON_SLOT_PRICE) {
+          state.hold.gold -= CANNON_SLOT_PRICE;
           state.hold.cannon += 1;
-          event(state, 'upgrade', { item: 'CANNON SLOT', port: 'GULL ROCK', gold: 40, balls: state.hold.ballsPerBroadside });
-          window.__ui && window.__ui.callout('CANNON SLOT FITTED +1 BALL — 40 GOLD', state.time);
+          slots++;
+          yard.bought.push({ item: 'CANNON SLOT', gold: CANNON_SLOT_PRICE, effect: '+1 BALL/BROADSIDE' });
+          event(state, 'upgrade', { item: 'CANNON SLOT', port: 'GULL ROCK', gold: CANNON_SLOT_PRICE, balls: state.hold.ballsPerBroadside });
+        }
+        if (slots > 0) state.upgradeDone = true;
+        if (state.hold.gold >= HULL_REPAIR_PRICE && brig.hull < brig.hullMax) {
+          state.hold.gold -= HULL_REPAIR_PRICE;
+          brig.hull = Math.min(brig.hullMax, brig.hull + HULL_REPAIR_AMOUNT);
+          yard.bought.push({ item: 'HULL REPAIR', gold: HULL_REPAIR_PRICE, effect: `+${HULL_REPAIR_AMOUNT} HULL` });
+          event(state, 'upgrade', { item: 'HULL REPAIR', port: 'GULL ROCK', gold: HULL_REPAIR_PRICE, hull: Math.round(brig.hull) });
+        }
+        if (state.hold.gold >= SAILCLOTH_PRICE && brig.sail < brig.sailMax) {
+          state.hold.gold -= SAILCLOTH_PRICE;
+          brig.sail = Math.min(brig.sailMax, brig.sail + SAILCLOTH_AMOUNT);
+          brig.sailTornFrac = clamp(1 - brig.sail / brig.sailMax, 0, 1);
+          if (brig.sail >= 55) brig.tornSail = false;
+          yard.bought.push({ item: 'SAILCLOTH', gold: SAILCLOTH_PRICE, effect: `+${SAILCLOTH_AMOUNT} SAIL` });
+          event(state, 'upgrade', { item: 'SAILCLOTH', port: 'GULL ROCK', gold: SAILCLOTH_PRICE, sail: Math.round(brig.sail) });
+        }
+        state.shipyard = yard;
+        event(state, 'shipyard', { port: 'GULL ROCK', sold: yard.sold, gold: yard.gold, bought: yard.bought.map((b) => b.item) });
+        if (yard.bought.length) {
+          window.__ui && window.__ui.callout(`GULL ROCK YARD — ${yard.bought.map((b) => b.item).join(' + ')}`, state.time);
         }
       }
     }
@@ -248,11 +286,36 @@ export function stepSim(state, dt, control) {
     const n = battery.lastRake;
     event(state, 'rake', { n, cutterSail: Math.round(nearest.sail) });
     window.__ui && window.__ui.callout(`RAKING BROADSIDE ×${n}`, state.time);
+    // v13: a rake shakes cargo loose — the raked enemy sheds a prize
+    // where she was raked, and the prize floats until the brig sails over
+    // it. The drop is a real event in the record; the prize's value is
+    // the loot table's, never invented.
+    const prize = dropLoot(state.loot, nearest.def.key, nearest.x, nearest.z);
+    if (prize) {
+      event(state, 'loot-dropped', { from: nearest.def.key, gold: prize.gold, spice: prize.spice, x: +nearest.x.toFixed(1), z: +nearest.z.toFixed(1) });
+    }
     battery.lastRake = 0;
   }
   if (battery.lastHits > 0) {
     event(state, 'broadside-hits', { n: battery.lastHits, cutterHull: Math.round(cutter.hull) });
     battery.lastHits = 0;
+  }
+
+  // v13: FLOATING LOOT — the brig collects a prize by sailing over it.
+  // The pickup is a real sim effect (gold in hand, spice in the hold —
+  // the hold's weight changes with it) with a real event in the record.
+  for (const prize of state.loot) {
+    if (prize.collected) continue;
+    const d = Math.sqrt((prize.x - brig.x) ** 2 + (prize.z - brig.z) ** 2);
+    if (d < LOOT_COLLECT_RADIUS) {
+      const taken = collectLoot(prize, hold);
+      hold.applyTo(brig);
+      state.lootGold += taken.gold;
+      state.lootSpice += taken.spice;
+      state.lootCount++;
+      event(state, 'loot-collected', { from: prize.from, gold: taken.gold, spice: taken.spice, lootGold: state.lootGold });
+      window.__ui && window.__ui.callout(`PRIZE TAKEN — +${taken.gold} GOLD${taken.spice ? ` · +${taken.spice} SPICE` : ''}`, state.time);
+    }
   }
 
   // grounding on the reef: slow, grinding damage, a warning — and the
@@ -286,9 +349,13 @@ export function stepSim(state, dt, control) {
   if (inAnchorage(brig.x, brig.z) && !state.delivered) {
     state.delivered = true;
     const paid = hold.deliver();
+    // v13: the delivery payout, kept for the end card — the card's
+    // "LEDGER PAID" is the delivery alone; the total adds the loot taken.
+    state.lastPaid = paid;
     // v8: a delivery lifts the crew (+5 morale — money in hand)
     state.morale = clamp(state.morale + 5, 0, 100);
-    event(state, 'delivered', { paid, gold: hold.gold, duration: +state.time.toFixed(1) });
+    // v13: the day the run ended on + the loot taken (the run card's tally)
+    event(state, 'delivered', { paid, gold: hold.gold, duration: +state.time.toFixed(1), day: dayAt(state.time), lootGold: state.lootGold, lootCount: state.lootCount });
   }
 
   // ambience, on a slow seeded clock
@@ -380,6 +447,12 @@ export function runRecord(seed) {
     resolute: { hull: Math.round(resolute.hull), sail: Math.round(resolute.sail) },
     morale: Math.round(state.morale),
     upgradeDone: state.upgradeDone,
+    // v13: the day the run ended on, the loot taken, and the yard call —
+    // the run card's tally (day, loot) and the ledger shot's MARKET &
+    // SHIPYARD screen (shipyard) read these, never invented numbers.
+    day: dayAt(state.time),
+    loot: { dropped: state.loot.length, collected: state.lootCount, gold: state.lootGold, spice: state.lootSpice },
+    shipyard: state.shipyard,
     hold: { tea: state.hold.tea, spice: state.hold.spice, gold: state.hold.gold, delivered: state.hold.delivered, jettisoned: state.hold.jettisoned },
     // v4 depth, all corroborated by the events below: the ammo the
     // captain actually fired, the stations doctrine she sailed, and the
@@ -428,9 +501,18 @@ function stageCover(state) {
   state.morale = 68; // a fight in progress — the crew has taken hits
   wind.from = 5.50; wind.speedKn = 14; wind.gust = 2.1; wind.backing = true;
   storm.z = -100;
-  hold.tea = 12; hold.spice = 8; hold.cannon = 6; hold.berth = 4; hold.gold = 340;
+  // v13: the staged hold is the record's mid-leg state (t≈50: 4 tea sold
+  // at Gull Rock, 2 jettisoned, 3 spice taken from prizes — tea 2,
+  // spice 9, gold 70 from the loot, 2 cannon slots fitted). The cover
+  // strip reads the same run the run card tallies, not a different leg.
+  hold.tea = 2; hold.spice = 9; hold.cannon = 8; hold.berth = 4; hold.gold = 70;
   hold.applyTo(brig);
-  state.time = 182;
+  // v13: a prize adrift on the water, in open water between the brig and
+  // the cutter — the loot the brig sails over to collect, with its value
+  // floating above it. Placed ~5 units off the arc line, clear of the
+  // ribbon, so the pickup reads as its own object, not part of the arc.
+  dropLoot(state.loot, 'vigilant', 43, -9);
+  state.time = 54;
   // v4: the shot travels ALONG the drawn trajectory — every ball sits ON
   // the centre line, spread across the whole open-water gap. The target
   // is the cutter's STERN (a point, not the ship's centre — the ring at
@@ -505,9 +587,17 @@ function stageTack(state) {
   state.morale = 74; // the crew is steady, the wind is with them
   wind.from = 5.50; wind.speedKn = 16; wind.gust = 3.4; wind.backing = true;
   storm.z = -88;
-  hold.tea = 10; hold.spice = 7; hold.gold = 120;
+  // v13: the record's mid-leg state (see stageCover) + a prize adrift
+  // ahead of the brig, between her and the cutter — the loot line in the
+  // cargo panel names it (value + distance), the barrel + ring + label
+  // show it on the water.
+  hold.tea = 2; hold.spice = 9; hold.cannon = 8; hold.berth = 4; hold.gold = 70;
   hold.applyTo(brig);
-  state.time = 96;
+  // v13: the prize adrift ahead of the brig — (21,-13) keeps its label
+  // clear of the cutter's sail (the (22,-10) spot put the label behind
+  // it). The loot line in the cargo panel names it (value + distance).
+  dropLoot(state.loot, 'resolute', 21, -13);
+  state.time = 46;
   window.__ui.callout('TACK NOW', state.time);
   window.__ui.calloutUntil = Infinity;
   // v5: camera 1 lower, look 1 higher — less empty foreground sea
@@ -531,9 +621,25 @@ function stageLedger(state) {
   state.morale = 70; // steady, mid-leg
   wind.from = 5.42; wind.speedKn = 13; wind.gust = 1.2; wind.backing = false;
   storm.z = -62; // closer — the pressure is visible
-  hold.tea = 8; hold.spice = 6; hold.gold = 210;
+  // v13: the record's mid-leg state (t≈50 — see stageCover) + the yard
+  // call, as the record made it: 4 tea sold (+80 gold), 2 cannon slots
+  // fitted (80 gold). The manifest's MARKET & SHIPYARD screen reads
+  // this call, never invented numbers. A prize adrift on the right side
+  // of the frame, in the open sea the card does not cover.
+  hold.tea = 2; hold.spice = 9; hold.cannon = 8; hold.berth = 4; hold.gold = 70;
   hold.applyTo(brig);
-  state.time = 141;
+  state.shipyard = {
+    port: 'GULL ROCK', sold: 4, gold: 80,
+    bought: [
+      { item: 'CANNON SLOT', gold: 40, effect: '+1 BALL/BROADSIDE' },
+      { item: 'CANNON SLOT', gold: 40, effect: '+1 BALL/BROADSIDE' },
+    ],
+  };
+  // v13: a prize adrift on the right side of the frame, in the open sea
+  // the card does not cover — (28,-4) keeps its label clear of
+  // Resolute's sail (the (30,-10) spot put the label behind it).
+  dropLoot(state.loot, 'resolute', 28, -4);
+  state.time = 50;
   window.__ui.show('screen-ledger');
   // v4: the ledger shot is the CREW & CARGO MANIFEST — named crew with
   // roles, the goods in the hold, the stations and the Speed-vs-Guns
@@ -578,16 +684,18 @@ function stageRun(state) {
   state.morale = 82; // delivered — the crew cheers
   wind.from = 3.93; wind.speedKn = 15; wind.gust = 2.8; wind.backing = false;
   storm.z = -92;
-  hold.tea = 6; hold.spice = 4; hold.gold = 310;
+  // v13: the hold is the delivered state — tea 0, spice 0, gold 480.
+  hold.tea = 0; hold.spice = 0; hold.gold = 480;
   hold.applyTo(brig);
-  state.time = 55.3;
+  state.time = 54.8;
   // the scored end state, exactly as the record paid it out
-  // (v8 numbers — the v8 record run after the sim change: the delivery
-  // paid 340 and the total is 340, because the 40 gold from the Gull
-  // Rock port call went to the fitted cannon slot. 55s at sea.)
+  // (v13 numbers — the v13 record run after the sim change: the delivery
+  // paid 410 (2 tea + 9 spice, the 3 spice taken from prizes included),
+  // the total is 480 (410 + 70 gold taken from 4 prizes), 11 crates
+  // delivered, 2 jettisoned, DAY 3, 54.8s at sea.)
   window.__ui.showLegEnd({
-    paid: 340, gold: 340, delivered: 10, jettisoned: 2, durationS: 55.3, reason: 'delivered',
-    leg: 1, nextPort: 'GULL ROCK',
+    paid: 410, gold: 480, delivered: 11, jettisoned: 2, durationS: 54.8, reason: 'delivered',
+    leg: 1, nextPort: 'GULL ROCK', day: 3, lootGold: 70, lootCount: 4,
   });
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
@@ -658,7 +766,7 @@ function boot() {
       wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: 0, trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
-      stations: state.stations, ammo: state.ammo,
+      stations: state.stations, ammo: state.ammo, loot: state.loot,
       routeLine: 'CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME',
     };
     window.__ui.sync(uiState);
@@ -753,12 +861,13 @@ function boot() {
       while (acc >= DT) { stepSim(state, DT, 'player'); acc -= DT; }
       if (state.delivered || state.lost) {
         state.mode = 'end';
-        const paid = state.delivered ? state.hold.gold : 0;
+        const paid = state.delivered ? (state.lastPaid || 0) : 0;
         window.__ui.showLegEnd({
           paid, gold: state.hold.gold, delivered: state.hold.delivered,
           jettisoned: state.hold.jettisoned, durationS: state.time,
           reason: state.delivered ? 'delivered' : 'lost',
           leg: state.legNo, nextPort: state.legNo === 1 ? 'GULL ROCK' : (state.legNo === 2 ? 'WRECK REEF' : 'HOME'),
+          day: dayAt(state.time), lootGold: state.lootGold, lootCount: state.lootCount,
         });
       }
     }
@@ -775,7 +884,7 @@ function boot() {
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: clamp(state.ships.saltchart.reload / 4, 0, 1),
       trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
-      stations: state.stations, ammo: state.ammo,
+      stations: state.stations, ammo: state.ammo, loot: state.loot,
       routeLine: 'CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME',
     };
     if (state.mode === 'leg' || state.mode === 'paused') window.__ui.sync(uiState);

@@ -203,10 +203,11 @@
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
     border-right: 3px solid #7a5c2e; border-radius: 0 14px 14px 0;
     box-shadow: 6px 0 18px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6);
-    color: #2a1a12; bottom: auto; padding: 16px 30px 14px;
+    color: #2a1a12; bottom: auto; padding: 10px 30px 8px;
   }
-  #screen-ledger h1.masthead { font-size: 32px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
-  #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 10px; }
+  /* v13: the masthead shrinks so the log goals stay on the frame. */
+  #screen-ledger h1.masthead { font-size: 28px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 6px; }
   #screen-ledger h2 { color: #2a1a12; }
   #screen-ledger p { color: #3a2a16; }
   #screen-ledger .big { color: #2a1a12; }
@@ -243,7 +244,7 @@
      role at the right, bigger than v6 (18px -> 20px) so the four names
      read as a roster at a glance, not a footnote. ---- */
   #manifest-crew { margin: 6px 0 4px; }
-  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.3; color: #2a1a12; }
+  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.2; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
   #manifest-goods { margin-top: 6px; }
@@ -252,16 +253,24 @@
      the deciding call) — bigger lines with more air. The card stays
      the same height because the redundant AMMO line is gone (its one
      new fact, the ammo name, now rides the goods line — see ui.js). */
-  #manifest-stations, #manifest-speed-guns, #manifest-effects, #manifest-market, #manifest-market-choice, #manifest-morale, #manifest-upgrade { font-size: 17px; line-height: 1.4; color: #3a2a16; }
-  #manifest-speed-guns, #manifest-market-choice { font-weight: bold; color: #2a1a12; }
+  /* v13: the manifest's station rows + the MARKET & SHIPYARD screen.
+     Three rows, one per station (hands + effect); the shipyard block is
+     a labelled screen (market + offers + port call), not a line. */
+  #manifest-station-guns, #manifest-station-sails, #manifest-station-repair, #manifest-speed-guns, #manifest-market, #manifest-market-choice, #manifest-shipyard-slots, #manifest-shipyard-repairs, #manifest-port, #manifest-morale { font-size: 17px; line-height: 1.3; color: #3a2a16; }
+  #manifest-speed-guns, #manifest-market-choice, #manifest-shipyard-slots { font-weight: bold; color: #2a1a12; }
+  #manifest-shipyard-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 6px; }
+  /* v13: the prize adrift — the cargo panel's loot line, bold so the
+     value reads as a system, not a footnote. */
+  #loot-line { font-weight: bold; color: #2a1a12; }
   /* ---- v6: the captain's log — three goals with their live state. The
      label names it; the goals are the run, in order. ---- */
-  /* v8: the card grew two lines (morale + upgrade) and the log goals
-     fell off the bottom of the frame — the manifest is tighter now
-     (16px/1.35 lines, 26px slots) so all three goals fit again. */
+  /* v13: the manifest grew a net +3 lines (station rows + shipyard
+     screen) and the log goals fell off the bottom of the frame again —
+     the same failure v8 fixed. Tightened further: 17px/1.3 lines,
+     20px slots, 10px top padding — all three goals fit again. */
   #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 4px; }
-  .log-goal { font-size: 17px; line-height: 1.4; color: #2a1a12; }
-  #screen-ledger .slot { width: 26px; height: 26px; }
+  .log-goal { font-size: 17px; line-height: 1.3; color: #2a1a12; }
+  #screen-ledger .slot { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
@@ -289,6 +298,9 @@
     <div id="ammo-line">AMMO CHAIN SHOT&nbsp; [1 ROUND · 2 CHAIN · 3 GRAPE]</div>
     <div id="market-line">MARKET — GULL ROCK TEA 20 · SPICE ISLE TEA 25 · SPICE 40</div>
     <div id="goal-line">GOAL — 500 GOLD FOR THE 3-PORT RUN</div>
+    <!-- v13: the nearest prize adrift — its value and its distance from
+         the brig (ui.js sync). Hidden when no prize is adrift. -->
+    <div id="loot-line" style="display: none;">LOOT ADRIFT</div>
     <div id="roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
   </div>
   <!-- v11: the wind panel is GONE as its own surface — its three live
@@ -382,17 +394,22 @@
   <div class="mastsub" style="margin-bottom: 2px;">CREW &amp; CARGO</div>
   <div id="manifest-crew"></div>
   <div class="big" id="manifest-goods"></div>
-  <div id="manifest-stations"></div>
-  <div id="manifest-effects"></div>
+  <!-- v13: STATIONS AS ROWS — one row per station, hands + effect -->
+  <div id="manifest-station-guns"></div>
+  <div id="manifest-station-sails"></div>
+  <div id="manifest-station-repair"></div>
   <div id="manifest-speed-guns"></div>
+  <div id="loadout-grid-2" style="margin: 6px 0; display: grid; grid-template-columns: repeat(12, 20px); gap: 3px;"></div>
+  <div class="big" id="loadout-counts-2"></div>
+  <!-- v13: the MARKET & SHIPYARD screen — the port as a screen, not a line -->
+  <div id="manifest-shipyard-label">GULL ROCK — MARKET &amp; SHIPYARD</div>
   <div id="manifest-market"></div>
   <div id="manifest-market-choice"></div>
-  <div id="loadout-grid-2" style="margin: 8px 0; display: grid; grid-template-columns: repeat(8, 26px); gap: 4px;"></div>
-  <div class="big" id="loadout-counts-2"></div>
+  <div id="manifest-shipyard-slots"></div>
+  <div id="manifest-shipyard-repairs"></div>
   <p id="manifest-port" style="margin-top:6px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
-  <!-- v8: morale + the yard's offer, on the manifest -->
+  <!-- v8: morale, on the manifest -->
   <div id="manifest-morale"></div>
-  <div id="manifest-upgrade"></div>
   <div id="manifest-log-label">CAPTAIN'S LOG — THREE GOALS</div>
   <div class="log-goal" id="manifest-log-1"></div>
   <div class="log-goal" id="manifest-log-2"></div>
