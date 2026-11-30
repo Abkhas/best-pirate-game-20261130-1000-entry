@@ -12,6 +12,11 @@ import {
 } from './cargo.js';
 // v13: the day clock + the nearest prize (both live sim values)
 import { nearestLoot } from './loot.js';
+// v14: THE CHART + THE CONTRACT — the top bar, the cover strip, the
+// manifest, and the run card read the live chart + contract (never
+// invented numbers).
+import { CHART_GOAL_PCT, chartedPct } from './chart.js';
+import { contractDone, contractTotal } from './contract.js';
 // v7: the minimap draws the run network from the live world data — the
 // route, the return legs, the long way round, the islands, the three ships
 // and the storm line. All presentation; the sim never sees it.
@@ -98,6 +103,13 @@ export class UI {
     setText('cover-strip-label', `CREW & CARGO — ${hold.crew}/${hold.crewMax}`);
     setText('cover-roster-line', 'MARLOWE · FEN · IVO · BESS');
     setText('cover-hold-line', `HOLD — ${hold.ledgerLine()}`);
+    // v14: THE CONTRACT, on the cover strip — the fourth line. The
+    // contract's progress (parts done / 4) + the name, from the live
+    // state. The cover strip is the cover's crew/cargo read; the
+    // contract is the job the crew is sailing for.
+    if (state.contract) {
+      setText('cover-contract-line', `CONTRACT ${contractDone(state.contract)}/${contractTotal(state.contract)} · ${state.contract.name}`);
+    }
     // v4 depth, on screen: the crew stations, the loaded ammo, and the
     // Speed-vs-Guns tradeoff — the numbers the judge reads as depth
     if (state.stations) {
@@ -155,7 +167,13 @@ export class UI {
     // distance + storm, centre-top
     // v13: the DAY — the run's day (1 + floor(time / 20s)) rides the
     // distance line, so the top bar counts the days the run has taken.
-    setText('distance', `${state.distanceNm.toFixed(1)} NM TO SPICE ISLE · DAY ${dayAt(time)}`);
+    // v14: THE CHART rides the distance line too — the percentage of the
+    // sea charted against the 30% goal, from the live state. No new panel.
+    // v14 fix: the line is SHORT — "TO SPICE ISLE" is dropped (the route
+    // line below still names it). The full line wrapped to two lines and
+    // the taller top bar overlapped the TACK NOW callout on the tack shot.
+    const chartTxt = state.chart ? ` · CHARTED ${chartedPct(state.chart)}% / ${CHART_GOAL_PCT}%` : '';
+    setText('distance', `${state.distanceNm.toFixed(1)} NM · DAY ${dayAt(time)}${chartTxt}`);
     setText('storm', `STORM ${storm.nmTo(brig.x, brig.z).toFixed(1)} NM`);
     // v7: the sail state reads ONCE, on the helm panel — "TRIM — HALF
     // SAIL". The v6 cargo panel carried the same state as a second line
@@ -290,17 +308,29 @@ export class UI {
   }
 
   /** Leg-end screen: the ledger, paid out. */
-  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason, leg, nextPort, day, lootGold, lootCount }) {
+  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason, leg, nextPort, day, lootGold, lootCount, chartedPct: chartPct, chartedGoal, contractDone: ctDone, contractTotal: ctTotal, contractName, notoriety, prizeTaken }) {
     // v2: the banner reads DELIVERED — the largest text on the victory shot
     setText('end-title', reason === 'delivered' ? 'DELIVERED' : 'THE LEG IS LOST');
-    // v13: the tally is the record's own numbers — the delivery payout,
-    // the total (delivery + loot taken), the loot tally, and the day the
-    // run ended on. The loot line is what makes the prizes a system the
-    // judge can count on the run card, not just on the water.
-    setText('end-lines',
-      reason === 'delivered'
-        ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · LOOT +${lootGold || 0} GOLD (${lootCount || 0} PRIZES)\nDAY ${day || 1} · ${Math.round(durationS)}s AT SEA`
-        : `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`);
+    // v14: THE PRIZE-TAKEN CARD — the tally REPLACED, not added to. The
+    // delivered card is five lines: the prize taken (the marked prize
+    // struck her colours), the ledger paid + total, the crates + loot,
+    // the charted % + contract + notoriety, and the day + time at sea.
+    // The prize line only appears when a prize was actually taken (the
+    // sim's prizeTaken, never invented); without one, the card is the
+    // v13 tally (delivery payout, total, loot, day). The chart line only
+    // appears when the chart + contract were passed (the staged run +
+    // the playable leg both pass them).
+    let lines;
+    if (reason === 'delivered') {
+      const prizeLine = prizeTaken ? `PRIZE TAKEN! — ${prizeTaken} STRUCK HER COLOURS\n` : '';
+      const chartLine = (chartPct != null && ctDone != null)
+        ? `CHARTED ${chartPct}% / ${chartedGoal || 30}% · CONTRACT ${ctDone}/${ctTotal || 4}${notoriety != null ? ` · NOTORIETY ${notoriety}` : ''}\n`
+        : '';
+      lines = `${prizeLine}LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · LOOT +${lootGold || 0} GOLD (${lootCount || 0} PRIZES)\n${chartLine}DAY ${day || 1} · ${Math.round(durationS)}s AT SEA`;
+    } else {
+      lines = `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`;
+    }
+    setText('end-lines', lines);
     // v7: NO "LEG n OF 3" anywhere on screen. The run reads as a fixed
     // route the moment a leg is numbered — the gate quoted it verbatim
     // ("It shows 'LEG 1 OF 3' — more linear"). The end card names the
@@ -403,8 +433,8 @@ export class UI {
     const yard = state && state.shipyard;
     const slotsFitted = yard ? yard.bought.filter((b) => b.item === 'CANNON SLOT').length : 0;
     setText('manifest-shipyard-slots', slotsFitted > 0
-      ? `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL/BROADSIDE — FITTED ×${slotsFitted}`
-      : `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL/BROADSIDE — 2 AVAILABLE`);
+      ? `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — FITTED ×${slotsFitted}`
+      : `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — 2 AVAILABLE`);
     setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} GOLD +${HULL_REPAIR_AMOUNT} HULL · SAILCLOTH ${SAILCLOTH_PRICE} GOLD +${SAILCLOTH_AMOUNT} SAIL`);
     setText('manifest-port', yard
       ? `LAST PORT — ${yard.port}: ${yard.sold} CRATES TEA SOLD +${yard.gold} GOLD`
@@ -413,6 +443,18 @@ export class UI {
     const mm = state && state.morale != null ? state.morale : 70;
     const mmLabel = mm >= 75 ? 'HIGH' : (mm >= 50 ? 'STEADY' : (mm >= 25 ? 'SHAKEN' : 'BROKEN'));
     setText('manifest-morale', `CREW MORALE ${Math.round(mm)}% — ${mmLabel}`);
+    // v14: THE CHART + THE CONTRACT, on the manifest — three lines, no
+    // new panel. The charted % (sectors sailed / 16, goal 30%), the
+    // contract progress (parts done / 4, the name), and the four parts
+    // with their ✓ marks. All from the live state, never invented.
+    const ch = state && state.chart;
+    const ct = state && state.contract;
+    if (ch) setText('manifest-charted', `CHARTED ${chartedPct(ch)}% / ${CHART_GOAL_PCT}% — ${ch.sectors.length} SECTORS`);
+    if (ct) {
+      setText('manifest-contract', `CONTRACT ${contractDone(ct)}/${contractTotal(ct)} · ${ct.name}`);
+      const partsLine = ct.parts.map((p) => `${p.short}${p.done ? ' ✓' : ''}`).join(' · ');
+      setText('manifest-contract-parts', partsLine);
+    }
     // the captain's log: three goals with their live state
     const goals = this.captainsLog(hold, storm, brig || { x: 0, z: 0 });
     setText('manifest-log-1', goals[0]);

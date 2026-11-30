@@ -203,11 +203,13 @@
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
     border-right: 3px solid #7a5c2e; border-radius: 0 14px 14px 0;
     box-shadow: 6px 0 18px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6);
-    color: #2a1a12; bottom: auto; padding: 10px 30px 8px;
+    color: #2a1a12; bottom: auto; padding: 8px 28px 6px;
   }
   /* v13: the masthead shrinks so the log goals stay on the frame. */
-  #screen-ledger h1.masthead { font-size: 28px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
-  #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 6px; }
+  /* v14: shrinks again (28 -> 26px) — the chart + contract added three
+     lines and the log goals fell off the bottom again. */
+  #screen-ledger h1.masthead { font-size: 26px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 4px; }
   #screen-ledger h2 { color: #2a1a12; }
   #screen-ledger p { color: #3a2a16; }
   #screen-ledger .big { color: #2a1a12; }
@@ -238,16 +240,19 @@
      element) out-specifics "#end-lines" (ID alone), so the 19px rule
      never applied and the tally line wrapped mid-word ("56s AT / SEA")
      once the card narrowed. Two IDs win. */
-  #screen-end #end-lines { white-space: pre-line; font-size: 19px; }
+  /* v14: 19 -> 18px — the prize-taken card's middle line ("11 CRATES
+     DELIVERED · 2 JETTISONED · LOOT +70 GOLD (4 PRIZES)") wrapped after
+     "(4" at 19px; at 18px it fits on one line and the card stays five. */
+  #screen-end #end-lines { white-space: pre-line; font-size: 18px; }
 
   /* ---- v7: the manifest's crew rows — the CAPTAIN'S ROSTER. Bold name,
      role at the right, bigger than v6 (18px -> 20px) so the four names
      read as a roster at a glance, not a footnote. ---- */
-  #manifest-crew { margin: 6px 0 4px; }
+  #manifest-crew { margin: 4px 0 2px; }
   .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.2; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
-  #manifest-goods { margin-top: 6px; }
+  #manifest-goods { margin-top: 4px; }
   /* v9: 16 -> 17px, line-height 1.35 -> 1.4. The manifest is the
      densest text surface on the sheet ("dense illegible UI text" in
      the deciding call) — bigger lines with more air. The card stays
@@ -256,8 +261,15 @@
   /* v13: the manifest's station rows + the MARKET & SHIPYARD screen.
      Three rows, one per station (hands + effect); the shipyard block is
      a labelled screen (market + offers + port call), not a line. */
-  #manifest-station-guns, #manifest-station-sails, #manifest-station-repair, #manifest-speed-guns, #manifest-market, #manifest-market-choice, #manifest-shipyard-slots, #manifest-shipyard-repairs, #manifest-port, #manifest-morale { font-size: 17px; line-height: 1.3; color: #3a2a16; }
-  #manifest-speed-guns, #manifest-market-choice, #manifest-shipyard-slots { font-weight: bold; color: #2a1a12; }
+  /* v14: the manifest grew a net +3 lines again (charted + contract +
+     parts) and the log goals fell off the bottom of the frame again —
+     the same failure v8 and v13 fixed. Tightened further: 17px/1.3 ->
+     16px/1.25 lines, 18px slots, 8px top padding — all three goals fit
+     again. The cannon-slot line also shortens ("+1 BALL", not
+     "+1 BALL/BROADSIDE" — the goods line already says "/BROADSIDE") so
+     it fits on one line instead of wrapping to two. */
+  #manifest-station-guns, #manifest-station-sails, #manifest-station-repair, #manifest-speed-guns, #manifest-market, #manifest-market-choice, #manifest-shipyard-slots, #manifest-shipyard-repairs, #manifest-port, #manifest-morale, #manifest-charted, #manifest-contract, #manifest-contract-parts { font-size: 16px; line-height: 1.25; color: #3a2a16; }
+  #manifest-speed-guns, #manifest-market-choice, #manifest-shipyard-slots, #manifest-contract { font-weight: bold; color: #2a1a12; }
   #manifest-shipyard-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 6px; }
   /* v13: the prize adrift — the cargo panel's loot line, bold so the
      value reads as a system, not a footnote. */
@@ -269,8 +281,8 @@
      the same failure v8 fixed. Tightened further: 17px/1.3 lines,
      20px slots, 10px top padding — all three goals fit again. */
   #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 4px; }
-  .log-goal { font-size: 17px; line-height: 1.3; color: #2a1a12; }
-  #screen-ledger .slot { width: 20px; height: 20px; }
+  .log-goal { font-size: 16px; line-height: 1.25; color: #2a1a12; }
+  #screen-ledger .slot { width: 18px; height: 18px; }
 </style>
 </head>
 <body>
@@ -342,6 +354,8 @@
     <div class="lbl" id="cover-strip-label">CREW &amp; CARGO</div>
     <div class="big" id="cover-roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
     <div id="cover-hold-line">HOLD — TEA 12 · SPICE 8 · GOLD 340</div>
+    <!-- v14: the contract, fourth line of the cover strip -->
+    <div id="cover-contract-line">CONTRACT 3/4 · THE TITHE COLLECTOR</div>
   </div>
   <div id="callout"></div>
 </div>
@@ -410,6 +424,10 @@
   <p id="manifest-port" style="margin-top:6px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
   <!-- v8: morale, on the manifest -->
   <div id="manifest-morale"></div>
+  <!-- v14: the chart + the contract, on the manifest — three lines, no new panel -->
+  <div id="manifest-charted"></div>
+  <div id="manifest-contract"></div>
+  <div id="manifest-contract-parts"></div>
   <div id="manifest-log-label">CAPTAIN'S LOG — THREE GOALS</div>
   <div class="log-goal" id="manifest-log-1"></div>
   <div class="log-goal" id="manifest-log-2"></div>

@@ -843,6 +843,8 @@ export class Renderer {
     // v13: floating loot — the prizes adrift on the water (dropped where
     // an enemy was raked). A pool of six, one per prize the sea can hold.
     this.lootMeshes = this.buildLoot();
+    // v14: the marked prize — HMS Resolute's gold ring + MARKED PRIZE label.
+    this.prizeRing = this.buildPrizeRing();
   }
 
   /**
@@ -908,6 +910,49 @@ export class Renderer {
       meshes.push({ group: grp, sprite, labels });
     }
     return meshes;
+  }
+
+  /**
+   * v14: THE MARKED PRIZE. HMS Resolute wears a gold ring on the water +
+   * a MARKED PRIZE label above her mast — the contract's target,
+   * readable at 256. The ring is a world object (a flat gold torus on
+   * the water, r≈6, encircling her hull — the same gold as the loot
+   * rings, so the two read as one system); the label is a tag
+   * (depthTest off, like the loot labels, so a sail never hides it).
+   * Shown whenever Resolute is afloat — she is the marked prize from
+   * the first minute, and the prize taken when her sail is gone. The
+   * ring rides the swell with her; the label floats above her masthead
+   * (her single mast tops at ~8.7, so the tag sits at 10).
+   */
+  buildPrizeRing() {
+    const grp = new T.Group();
+    // the ring: a flat gold torus on the water, encircling the sloop
+    const ring = new T.Mesh(
+      new T.TorusGeometry(6, 0.18, 8, 32),
+      new T.MeshBasicMaterial({ color: 0xe8b23a, transparent: true, opacity: 0.9, depthWrite: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.12;
+    grp.add(ring);
+    // the label: MARKED PRIZE, a parchment tag above the mast
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f2e7c4';
+    g.beginPath(); g.roundRect(6, 14, 500, 100, 18); g.fill();
+    g.strokeStyle = '#7a5c2e'; g.lineWidth = 5; g.stroke();
+    g.fillStyle = '#2a1a12';
+    g.font = 'bold 56px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('MARKED PRIZE', 256, 66);
+    const tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+    sprite.scale.set(6.5, 1.6, 1);
+    sprite.position.y = 10; // above the masthead (~8.7)
+    grp.add(sprite);
+    grp.visible = false;
+    this.scene.add(grp);
+    return { group: grp, sprite };
   }
 
   buildIsland(isl) {
@@ -1173,6 +1218,19 @@ export class Renderer {
         li++;
       }
       for (; li < this.lootMeshes.length; li++) this.lootMeshes[li].group.visible = false;
+    }
+    // v14: the marked prize — HMS Resolute wears the gold ring + label.
+    // Shown whenever she is afloat (hull > 0); the ring rides the swell
+    // with her, the label floats above her mast. She is the marked prize
+    // from the first minute, and the prize taken when her sail is gone.
+    if (this.prizeRing && state.ships) {
+      const res = state.ships.resolute;
+      const show = res && res.hull > 0;
+      this.prizeRing.group.visible = !!show;
+      if (show) {
+        const bob = Math.sin(state.time * 2) * 0.12;
+        this.prizeRing.group.position.set(res.x, swell.heightAt(res.x, res.z) + 0.15 + bob, res.z);
+      }
     }
     // ships
     for (const key of ['saltchart', 'vigilant', 'resolute']) {

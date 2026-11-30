@@ -146,6 +146,55 @@
       }
     ]
   },
+  "chart": {
+    "sectors": [
+      8,
+      9,
+      10,
+      6,
+      7
+    ],
+    "pct": 31,
+    "goal": 30
+  },
+  "contract": {
+    "name": "THE TITHE COLLECTOR",
+    "done": 4,
+    "total": 4,
+    "parts": [
+      {
+        "key": "gull",
+        "done": true,
+        "t": 7.77
+      },
+      {
+        "key": "resolute",
+        "done": true,
+        "t": 18.4
+      },
+      {
+        "key": "reef",
+        "done": true,
+        "t": 20.97
+      },
+      {
+        "key": "spice",
+        "done": true,
+        "t": 54.83
+      }
+    ],
+    "prizes": 2,
+    "raked": [
+      "vigilant",
+      "resolute"
+    ],
+    "rakes": 4,
+    "prizeTaken": {
+      "ship": "resolute",
+      "t": 41.23
+    },
+    "notoriety": 30
+  },
   "hold": {
     "tea": 0,
     "spice": 0,
@@ -198,6 +247,13 @@
       "port": "GULL ROCK",
       "sold": 4,
       "gold": 80
+    },
+    {
+      "t": 7.77,
+      "type": "contract",
+      "part": "gull",
+      "done": 1,
+      "total": 4
     },
     {
       "t": 7.77,
@@ -259,6 +315,7 @@
       "t": 10.17,
       "type": "rake",
       "n": 10,
+      "target": "vigilant",
       "cutterSail": 10
     },
     {
@@ -338,7 +395,15 @@
       "t": 18.4,
       "type": "rake",
       "n": 3,
+      "target": "resolute",
       "cutterSail": 82
+    },
+    {
+      "t": 18.4,
+      "type": "contract",
+      "part": "resolute",
+      "done": 2,
+      "total": 4
     },
     {
       "t": 18.4,
@@ -367,6 +432,7 @@
       "t": 18.43,
       "type": "rake",
       "n": 1,
+      "target": "resolute",
       "cutterSail": 76
     },
     {
@@ -410,6 +476,13 @@
       "guns": 6,
       "sails": 5,
       "repair": 3
+    },
+    {
+      "t": 20.97,
+      "type": "contract",
+      "part": "reef",
+      "done": 3,
+      "total": 4
     },
     {
       "t": 30.4,
@@ -539,6 +612,7 @@
       "t": 41.23,
       "type": "rake",
       "n": 10,
+      "target": "resolute",
       "cutterSail": 0
     },
     {
@@ -555,6 +629,12 @@
       "type": "broadside-hits",
       "n": 10,
       "cutterHull": 90
+    },
+    {
+      "t": 41.23,
+      "type": "prize-taken",
+      "ship": "resolute",
+      "notoriety": 30
     },
     {
       "t": 41.23,
@@ -602,7 +682,14 @@
       "day": 3,
       "lootGold": 70,
       "lootCount": 4
+    },
+    {
+      "t": 54.83,
+      "type": "contract",
+      "part": "spice",
+      "done": 4,
+      "total": 4
     }
   ],
-  "eventCount": 63
+  "eventCount": 68
 }

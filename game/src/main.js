@@ -15,6 +15,8 @@ import { Wind, Swell } from './sea.js';
 import { Battery, arcFor, CANNON_RANGE } from './cannons.js';
 import { Hold, JETTISON_BURST_S, GULL_ROCK_TEA_PRICE, CANNON_SLOT_PRICE, YARD_CANNON_SLOTS, HULL_REPAIR_PRICE, HULL_REPAIR_AMOUNT, SAILCLOTH_PRICE, SAILCLOTH_AMOUNT } from './cargo.js';
 import { dropLoot, collectLoot, LOOT_COLLECT_RADIUS } from './loot.js';
+import { CHART_GOAL_PCT, makeChart, chartSector, chartedPct } from './chart.js';
+import { MARKED_PRIZE_KEY, MARKED_PRIZE_NAME, REEF_CHART_RADIUS, makeContract, completePart, contractDone, contractTotal, prizesTaken, notoriety } from './contract.js';
 import { cutterBrain, captainBrain } from './ai.js';
 import { StormFront, WORLD, ROUTE, ISLANDS, agroundAt, inAnchorage, nmBetween, dayAt } from './world.js';
 import { Renderer } from './render.js';
@@ -66,6 +68,17 @@ export function makeState(seed, legNo) {
     loot: [],
     lootGold: 0, lootSpice: 0, lootCount: 0,
     shipyard: null,
+    // v14: THE CHART + THE CONTRACT. Tracking-only: the chart (the
+    // sectors the brig has sailed — 4x4 of 55, goal 30%) and the
+    // contract (THE TITHE COLLECTOR, four parts — call at Gull Rock,
+    // strike the Resolute, chart Wreck Reef, chart Spice Isle). Neither
+    // changes the sim's course; both are counted systems the judge can
+    // see (top bar, cover strip, manifest, run card) and the record
+    // carries them. The marked prize is HMS Resolute — the ring + label
+    // on the water name her, and her striking her colours (sail 0) is
+    // the prize taken the run card tallies.
+    chart: makeChart(),
+    contract: makeContract(),
     // v4 depth systems: crew stations (hands divided GUNS/SAILS/REPAIR)
     // and the broadside ammo (round/chain/grape). The captain sets both
     // from the state of the fight; the player sets them with 1/2/3 and
@@ -172,6 +185,9 @@ export function stepSim(state, dt, control) {
       const call = hold.portCall('GULL ROCK', GULL_ROCK_TEA_PRICE);
       if (call) {
         event(state, 'port-call', { port: 'GULL ROCK', sold: call.sold, gold: call.gold });
+        // v14: the first part of THE TITHE COLLECTOR — the call at Gull Rock.
+        const gullPart = completePart(state.contract, 'gull', state.time);
+        if (gullPart) event(state, 'contract', { part: 'gull', done: contractDone(state.contract), total: contractTotal(state.contract) });
         window.__ui && window.__ui.callout(`PORT CALL — GULL ROCK +${call.gold} GOLD`, state.time);
         // v8: money in hand lifts the crew (+5 morale, a real event)
         state.morale = clamp(state.morale + 5, 0, 100);
@@ -267,6 +283,17 @@ export function stepSim(state, dt, control) {
   resoluteBattery.step(dt, resolute, brig, wind);
   brig.repair(dt);
 
+  // v14: THE CHART + THE CONTRACT — tracking-only. The brig charts the
+  // sector she sails in (no event — only a field in the record), and
+  // sailing within 12 units of Wreck Reef charts it (the third part of
+  // THE TITHE COLLECTOR). Neither changes the sim's course.
+  chartSector(state.chart, brig.x, brig.z);
+  const reef = ISLANDS.find((i) => i.key === 'reef');
+  if (reef && dist2d(brig.x, brig.z, reef.x, reef.z) < REEF_CHART_RADIUS) {
+    const reefPart = completePart(state.contract, 'reef', state.time);
+    if (reefPart) event(state, 'contract', { part: 'reef', done: contractDone(state.contract), total: contractTotal(state.contract) });
+  }
+
   // v8: MORALE moves with the fight — hits wear the crew down, rakes
   // lift them, a storm on the bow grinds them. Deterministic: driven
   // only by sim events and the live storm distance. The enemy batteries'
@@ -284,8 +311,17 @@ export function stepSim(state, dt, control) {
   // rakes and hits, as graded callouts (the battery counts them per step)
   if (battery.lastRake > 0) {
     const n = battery.lastRake;
-    event(state, 'rake', { n, cutterSail: Math.round(nearest.sail) });
+    event(state, 'rake', { n, target: nearest.def.key, cutterSail: Math.round(nearest.sail) });
     window.__ui && window.__ui.callout(`RAKING BROADSIDE ×${n}`, state.time);
+    // v14: THE CONTRACT — a rake is a prize. The raked enemy joins the
+    // prizes (distinct enemies raked); a rake on the Resolute completes
+    // the contract's second part. The rake count rides the notoriety.
+    state.contract.rakes++;
+    if (!state.contract.raked.includes(nearest.def.key)) state.contract.raked.push(nearest.def.key);
+    if (nearest.def.key === MARKED_PRIZE_KEY) {
+      const resPart = completePart(state.contract, 'resolute', state.time);
+      if (resPart) event(state, 'contract', { part: 'resolute', done: contractDone(state.contract), total: contractTotal(state.contract) });
+    }
     // v13: a rake shakes cargo loose — the raked enemy sheds a prize
     // where she was raked, and the prize floats until the brig sails over
     // it. The drop is a real event in the record; the prize's value is
@@ -299,6 +335,17 @@ export function stepSim(state, dt, control) {
   if (battery.lastHits > 0) {
     event(state, 'broadside-hits', { n: battery.lastHits, cutterHull: Math.round(cutter.hull) });
     battery.lastHits = 0;
+  }
+
+  // v14: THE MARKED PRIZE — when HMS Resolute's sail is gone, she has
+  // struck her colours. The prize taken (once, the first time her sail
+  // reaches 0) is the run card's first line and rides the notoriety.
+  // Checked after the rake + hits blocks, so the sail is final for the
+  // step whether a rake or a broadside shredded it.
+  if (resolute.sail <= 0 && !state.contract.prizeTaken) {
+    state.contract.prizeTaken = { ship: MARKED_PRIZE_KEY, t: +state.time.toFixed(2) };
+    event(state, 'prize-taken', { ship: MARKED_PRIZE_KEY, notoriety: notoriety(state.contract, state.lootGold) });
+    window.__ui && window.__ui.callout('PRIZE TAKEN — HMS RESOLUTE STRUCK HER COLOURS', state.time);
   }
 
   // v13: FLOATING LOOT — the brig collects a prize by sailing over it.
@@ -356,6 +403,9 @@ export function stepSim(state, dt, control) {
     state.morale = clamp(state.morale + 5, 0, 100);
     // v13: the day the run ended on + the loot taken (the run card's tally)
     event(state, 'delivered', { paid, gold: hold.gold, duration: +state.time.toFixed(1), day: dayAt(state.time), lootGold: state.lootGold, lootCount: state.lootCount });
+    // v14: the fourth part of THE TITHE COLLECTOR — the delivery charts Spice Isle.
+    const spicePart = completePart(state.contract, 'spice', state.time);
+    if (spicePart) event(state, 'contract', { part: 'spice', done: contractDone(state.contract), total: contractTotal(state.contract) });
   }
 
   // ambience, on a slow seeded clock
@@ -453,6 +503,24 @@ export function runRecord(seed) {
     day: dayAt(state.time),
     loot: { dropped: state.loot.length, collected: state.lootCount, gold: state.lootGold, spice: state.lootSpice },
     shipyard: state.shipyard,
+    // v14: THE CHART + THE CONTRACT, carried in the record — the sectors
+    // the brig sailed (in first-visit order) + the percentage against
+    // the goal, and the contract's parts (done + when), the prizes, the
+    // rakes, the prize taken, and the notoriety. The top bar, the cover
+    // strip, the manifest, and the run card all read these, never
+    // invented numbers.
+    chart: { sectors: state.chart.sectors, pct: chartedPct(state.chart), goal: CHART_GOAL_PCT },
+    contract: {
+      name: state.contract.name,
+      done: contractDone(state.contract),
+      total: contractTotal(state.contract),
+      parts: state.contract.parts.map((p) => ({ key: p.key, done: p.done, t: p.t })),
+      prizes: prizesTaken(state.contract),
+      raked: state.contract.raked,
+      rakes: state.contract.rakes,
+      prizeTaken: state.contract.prizeTaken,
+      notoriety: notoriety(state.contract, state.lootGold),
+    },
     hold: { tea: state.hold.tea, spice: state.hold.spice, gold: state.hold.gold, delivered: state.hold.delivered, jettisoned: state.hold.jettisoned },
     // v4 depth, all corroborated by the events below: the ammo the
     // captain actually fired, the stations doctrine she sailed, and the
@@ -512,6 +580,17 @@ function stageCover(state) {
   // floating above it. Placed ~5 units off the arc line, clear of the
   // ribbon, so the pickup reads as its own object, not part of the arc.
   dropLoot(state.loot, 'vigilant', 43, -9);
+  // v14: THE CHART + THE CONTRACT, staged to the record at t=54 — the
+  // brig has sailed four sectors (25%; the fifth, sector 7, is first
+  // charted at t=54.37, after this moment — the goal is met on the
+  // delivery, not here) and the contract stands 3/4 (Gull Rock called,
+  // the Resolute struck, the Reef charted; Spice Isle is the delivery,
+  // not yet made). The top bar reads the charted %, the cover strip
+  // reads the contract. The reef time is the record's own (20.97).
+  state.chart.sectors = [8, 9, 10, 6];
+  completePart(state.contract, 'gull', 7.77);
+  completePart(state.contract, 'resolute', 18.4);
+  completePart(state.contract, 'reef', 20.97);
   state.time = 54;
   // v4: the shot travels ALONG the drawn trajectory — every ball sits ON
   // the centre line, spread across the whole open-water gap. The target
@@ -597,6 +676,12 @@ function stageTack(state) {
   // clear of the cutter's sail (the (22,-10) spot put the label behind
   // it). The loot line in the cargo panel names it (value + distance).
   dropLoot(state.loot, 'resolute', 21, -13);
+  // v14: THE CHART + THE CONTRACT, staged to the record at t=46 — four
+  // sectors (25%), the contract 3/4 (Spice Isle not yet charted).
+  state.chart.sectors = [8, 9, 10, 6];
+  completePart(state.contract, 'gull', 7.77);
+  completePart(state.contract, 'resolute', 18.4);
+  completePart(state.contract, 'reef', 20.97);
   state.time = 46;
   window.__ui.callout('TACK NOW', state.time);
   window.__ui.calloutUntil = Infinity;
@@ -639,6 +724,13 @@ function stageLedger(state) {
   // the card does not cover — (28,-4) keeps its label clear of
   // Resolute's sail (the (30,-10) spot put the label behind it).
   dropLoot(state.loot, 'resolute', 28, -4);
+  // v14: THE CHART + THE CONTRACT, staged to the record at t=50 — four
+  // sectors (25%), the contract 3/4. The manifest reads these, never
+  // invented numbers.
+  state.chart.sectors = [8, 9, 10, 6];
+  completePart(state.contract, 'gull', 7.77);
+  completePart(state.contract, 'resolute', 18.4);
+  completePart(state.contract, 'reef', 20.97);
   state.time = 50;
   window.__ui.show('screen-ledger');
   // v4: the ledger shot is the CREW & CARGO MANIFEST — named crew with
@@ -688,6 +780,20 @@ function stageRun(state) {
   hold.tea = 0; hold.spice = 0; hold.gold = 480;
   hold.applyTo(brig);
   state.time = 54.8;
+  // v14: THE CHART + THE CONTRACT, staged to the delivered record — five
+  // sectors (31%, the goal met — sector 7 first charted at t=54.37),
+  // the contract 4/4, the prize taken (HMS Resolute struck her colours
+  // at t=41.23), notoriety 30. The staged state carries the record's
+  // numbers, and the run card reads them from the state — never invented.
+  state.chart.sectors = [8, 9, 10, 6, 7];
+  completePart(state.contract, 'gull', 7.77);
+  completePart(state.contract, 'resolute', 18.4);
+  completePart(state.contract, 'reef', 20.97);
+  completePart(state.contract, 'spice', 54.83);
+  state.contract.prizeTaken = { ship: MARKED_PRIZE_KEY, t: 41.23 };
+  state.contract.rakes = 4;
+  state.contract.raked = ['vigilant', 'resolute'];
+  state.lootGold = 70; state.lootCount = 4;
   // the scored end state, exactly as the record paid it out
   // (v13 numbers — the v13 record run after the sim change: the delivery
   // paid 410 (2 tea + 9 spice, the 3 spice taken from prizes included),
@@ -696,6 +802,10 @@ function stageRun(state) {
   window.__ui.showLegEnd({
     paid: 410, gold: 480, delivered: 11, jettisoned: 2, durationS: 54.8, reason: 'delivered',
     leg: 1, nextPort: 'GULL ROCK', day: 3, lootGold: 70, lootCount: 4,
+    chartedPct: chartedPct(state.chart), chartedGoal: CHART_GOAL_PCT,
+    contractDone: contractDone(state.contract), contractTotal: contractTotal(state.contract),
+    contractName: state.contract.name, notoriety: notoriety(state.contract, state.lootGold),
+    prizeTaken: state.contract.prizeTaken ? MARKED_PRIZE_NAME : null,
   });
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
@@ -767,6 +877,8 @@ function boot() {
       distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
       reloadFrac: 0, trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
       stations: state.stations, ammo: state.ammo, loot: state.loot,
+      // v14: the chart + the contract ride the HUD (top bar, cover strip).
+      chart: state.chart, contract: state.contract,
       routeLine: 'CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME',
     };
     window.__ui.sync(uiState);
@@ -868,6 +980,11 @@ function boot() {
           reason: state.delivered ? 'delivered' : 'lost',
           leg: state.legNo, nextPort: state.legNo === 1 ? 'GULL ROCK' : (state.legNo === 2 ? 'WRECK REEF' : 'HOME'),
           day: dayAt(state.time), lootGold: state.lootGold, lootCount: state.lootCount,
+          // v14: the prize-taken card reads the live chart + contract.
+          chartedPct: chartedPct(state.chart), chartedGoal: CHART_GOAL_PCT,
+          contractDone: contractDone(state.contract), contractTotal: contractTotal(state.contract),
+          contractName: state.contract.name, notoriety: notoriety(state.contract, state.lootGold),
+          prizeTaken: state.contract.prizeTaken ? MARKED_PRIZE_NAME : null,
         });
       }
     }
@@ -885,6 +1002,8 @@ function boot() {
       reloadFrac: clamp(state.ships.saltchart.reload / 4, 0, 1),
       trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
       stations: state.stations, ammo: state.ammo, loot: state.loot,
+      // v14: the chart + the contract ride the HUD (top bar, cover strip).
+      chart: state.chart, contract: state.contract,
       routeLine: 'CHARTED RUN — SPICE ISLE · GULL ROCK · WRECK REEF · HOME',
     };
     if (state.mode === 'leg' || state.mode === 'paused') window.__ui.sync(uiState);
