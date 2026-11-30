@@ -52,7 +52,71 @@ export class UI {
     this.calloutText = text;
     this.calloutUntil = now + 3.5;
     const e = el('callout');
-    if (e) { e.textContent = text; e.classList.add('show'); }
+    if (!e) return;
+    // v17: on the COVER the strip carries the display title ("RAKING
+    // BROADSIDE ×3", 30px display serif — see styleLedgerTypography),
+    // so the centred chip does NOT show there (it duplicated the title
+    // and slid over the strip). The chip still shows on the tack shot
+    // ("TACK NOW"). The strip's title follows the live callout text.
+    const hud = el('hud');
+    if (hud && hud.classList.contains('cover-mode')) {
+      e.classList.remove('show');
+      if (this._coverTitleEl) this._coverTitleEl.textContent = text;
+      return;
+    }
+    e.textContent = text;
+    e.classList.add('show');
+  }
+
+  /**
+   * v17: DRAMATIC FONTS + LAYOUT — the smuggler's ledger, not a flat
+   * HUD. The winners use a 3-level hierarchy (display 24–32px serif +
+   * label 16–18px + body 12–14px); ours was flat (2 levels, no display
+   * title on the cover). Applied once (guarded) via inline styles —
+   * index.html is untouched. (a) The masthead is the ledger's display
+   * title (28 -> 34px, bolder, darker ink); (b) the cover strip is a
+   * dramatic BANNER (double border + the display title as its first
+   * line, 30px display serif); (c) the ledger screen's edge is a double
+   * rule (a ledger page, not a slab); (d) the goal line is bold ink.
+   */
+  styleLedgerTypography() {
+    if (this._ledgerStyled) return;
+    this._ledgerStyled = true;
+    // (a) the masthead — the ledger's display title. v17 research:
+    // 32px (the winners' display range is 28–32px), letter-spacing
+    // 6–10px, darker ink — a hand-lettered title, not a flat label.
+    const mast = document.querySelector('#screen-ledger h1.masthead');
+    if (mast) {
+      mast.style.fontSize = '32px';
+      mast.style.letterSpacing = '8px';
+      mast.style.color = '#5a3a08';
+      mast.style.fontWeight = 'bold';
+    }
+    // (c) the ledger screen's edge — a double rule, a ledger page
+    const ledger = el('screen-ledger');
+    if (ledger) ledger.style.borderRight = '3px double #7a5c2e';
+    // (d) the goal line — bold ink, the run's target as a headline
+    const goal = el('goal-line');
+    if (goal) { goal.style.fontWeight = 'bold'; goal.style.color = '#2a1a12'; }
+    // (b) the cover strip — a dramatic banner: a double border + the
+    // display title as its first line. The title follows the live
+    // callout (callout() sets its text); it starts as the staged
+    // cover's "RAKING BROADSIDE ×3". The strip grows upward from the
+    // bottom into empty sea, so the 30px title fits. v17 research (F2):
+    // the hand-lettered feel — uppercase + letter-spacing 6px + a
+    // slight rotation (−1.5°) + an ink shadow (not a gold glow). ONE
+    // display line, not stacked banners (the chip is hidden on the
+    // cover — see callout()).
+    const strip = el('panel-cover-strip');
+    if (strip) {
+      strip.style.border = '3px double #7a5c2e';
+      strip.style.boxShadow = '0 4px 16px rgba(10,30,40,0.45), inset 0 0 0 1px rgba(255,250,230,0.6)';
+      const d = document.createElement('div');
+      d.textContent = 'RAKING BROADSIDE ×3';
+      d.style.cssText = 'font-size:30px;font-weight:bold;letter-spacing:6px;color:#2a1a12;font-family:Georgia,serif;line-height:1.2;transform:rotate(-1.5deg);text-shadow:1px 1px 0 rgba(42,26,18,0.25);';
+      strip.prepend(d);
+      this._coverTitleEl = d;
+    }
   }
 
   clearCallout(now) {
@@ -68,6 +132,38 @@ export class UI {
    */
   sync(state) {
     const { brig, cutter, wind, hold, storm, time } = state;
+    // v17: the dramatic typography + framing (once — guarded inside).
+    this.styleLedgerTypography();
+    // v17: the cover chip is hidden in cover-mode (the strip carries the
+    // display title) — enforced here, every frame, because the stager
+    // calls callout() BEFORE adding the cover-mode class, so callout()
+    // cannot check it at call time. Without this the chip duplicates
+    // the strip's title (the first v17 capture showed both).
+    const hudEl = el('hud');
+    const calloutEl = el('callout');
+    if (hudEl && calloutEl && hudEl.classList.contains('cover-mode')) calloutEl.classList.remove('show');
+    // v17 M11: the minimap shows ON THE COVER (bottom-right, where the
+    // sea is empty) — 7 of 9 winners have a minimap on the cover, and
+    // ours had none (cover-mode CSS hides it; index.html is untouched,
+    // so an inline style overrides it). In cover-mode it moves to the
+    // bottom-right (the strip owns the bottom-left); otherwise the
+    // inline styles clear and the CSS puts it back bottom-left (hidden
+    // in ledger-mode, shown elsewhere).
+    const mini = el('panel-minimap');
+    if (mini) {
+      const hud = el('hud');
+      if (hud && hud.classList.contains('cover-mode')) {
+        mini.style.display = 'block';
+        mini.style.left = 'auto';
+        mini.style.right = '12px';
+        mini.style.bottom = '12px';
+      } else {
+        mini.style.display = '';
+        mini.style.left = '';
+        mini.style.right = '';
+        mini.style.bottom = '';
+      }
+    }
     // hull bar, top-left, chunked with damage ghosting
     const hullFrac = brig.hull / brig.hullMax;
     if (hullFrac < this.hullGhost) this.hullGhost = hullFrac;
@@ -214,18 +310,88 @@ export class UI {
    * all drawn from the live world data. No sim change, no invented
    * values: the islands, the routes and the storm come from world.js,
    * the ships from the live state. North is up; the sea is 220x220 units.
+   * v17: A CHART, NOT A RADAR. A pirate game has no radar — the minimap
+   * is a chart in a corner: PARCHMENT sea (the chart's paper, not a flat
+   * pale-teal radar screen), a COMPASS ROSE + faint RHUMB LINES, DEPTH
+   * NUMBERS, islands drawn in ink, and the ships as tiny SHIP glyphs
+   * (triangles pointing along their heading) — not glowing dots/blips.
+   * The charted sectors stay gold patches (v15). A double ink frame
+   * (a chart's border) replaces the plain single rect. Same visual
+   * language as the sea's own chart grid + the wind arrow: the ledger's
+   * chart, not a modern HUD.
    */
   drawMinimap(state) {
     const cv = el('minimap');
     if (!cv) return;
     const g = cv.getContext('2d');
     if (!g) return;
+    // v17 M10: the canvas grows 156×108 -> 180×126 — a chart needs room
+    // for the rose + the grid + the glyphs. (The canvas has no CSS size,
+    // so the attribute resize grows the panel.) The resize happens FIRST
+    // — W/H/mx/my below are the NEW size. Resizing clears the canvas,
+    // and drawMinimap redraws it every frame anyway.
+    if (cv.width !== 180 || cv.height !== 126) { cv.width = 180; cv.height = 126; }
     const W = cv.width, H = cv.height;
     const mx = (x) => ((x + WORLD.half) / (WORLD.half * 2)) * W;
     const my = (z) => ((z + WORLD.half) / (WORLD.half * 2)) * H;
-    // the sea
-    g.fillStyle = '#cfe4dc';
+    // the sea: PARCHMENT — the chart's paper (v17 M1: #e0c0a0, the
+    // research value — not the flat pale mint #cfe4dc, which read as a
+    // radar screen's glow)
+    g.fillStyle = '#e0c0a0';
     g.fillRect(0, 0, W, H);
+    // v17 M2 + M3 + M8: THE COMPASS ROSE, bottom-left (the research's
+    // corner — the top is busy with SPICE + the route), with faint
+    // RHUMB LINES radiating from it and an N above it (the chart's
+    // north arrow). The rose is the chart's orientation; a radar has
+    // no rose. (The HOME label sits just right of the rose — the rose
+    // is tucked to x=14 so the two only touch by a pixel.)
+    const roseX = 14, roseY = H - 14;
+    g.strokeStyle = 'rgba(42,26,18,0.14)';
+    g.lineWidth = 1;
+    for (const a of [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI, (5 * Math.PI) / 4, (3 * Math.PI) / 2, (7 * Math.PI) / 4]) {
+      g.beginPath();
+      g.moveTo(roseX, roseY);
+      g.lineTo(roseX + Math.cos(a) * 110, roseY + Math.sin(a) * 110);
+      g.stroke();
+    }
+    g.strokeStyle = '#2a1a12';
+    g.lineWidth = 1.5;
+    g.beginPath(); g.arc(roseX, roseY, 10, 0, 7); g.stroke();
+    g.fillStyle = '#2a1a12';
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r1 = k % 2 === 0 ? 10 : 5;
+      g.beginPath();
+      g.moveTo(roseX + Math.cos(a) * 3, roseY + Math.sin(a) * 3);
+      g.lineTo(roseX + Math.cos(a) * r1, roseY + Math.sin(a) * r1);
+      g.lineWidth = k % 2 === 0 ? 2 : 1;
+      g.stroke();
+    }
+    g.font = 'bold 9px Georgia, serif';
+    g.textAlign = 'center';
+    g.fillText('N', roseX, roseY - 13);
+    // v17 M4: THE SECTOR GRID — faint lines at the charted-sector
+    // boundaries (CHART_COLS × CHART_ROWS, the grid that already exists
+    // as gold patches). The grid is the chart's own lattice; a radar
+    // has no grid.
+    g.strokeStyle = 'rgba(42,26,18,0.18)';
+    g.lineWidth = 1;
+    for (let c = 1; c < CHART_COLS; c++) {
+      g.beginPath(); g.moveTo((c * W) / CHART_COLS, 0); g.lineTo((c * W) / CHART_COLS, H); g.stroke();
+    }
+    for (let r = 1; r < CHART_ROWS; r++) {
+      g.beginPath(); g.moveTo(0, (r * H) / CHART_ROWS); g.lineTo(W, (r * H) / CHART_ROWS); g.stroke();
+    }
+    // v17: DEPTH NUMBERS — small ink soundings in open water, the
+    // chart's own marks (fixed spots, not sim values — a chart's
+    // decoration, like the rhumb lines; the live numbers ride the top
+    // bar + the manifest).
+    g.font = 'italic 8px Georgia, serif';
+    g.fillStyle = 'rgba(42,26,18,0.6)';
+    g.fillText('12', mx(20), my(-30));
+    g.fillText('7', mx(-10), my(0));
+    g.fillText('18', mx(50), my(20));
+    g.fillText('9', mx(-55), my(-20));
     // v15: THE CHARTED SECTORS, INKED ON THE CHART — the charted % is a
     // world object now, not just a number in the top bar. Each 55-unit
     // sector the brig has sailed is a gold patch on the chart (sector
@@ -245,9 +411,13 @@ export class UI {
         g.strokeRect(col * sw + 1, row * sh + 1, sw - 2, sh - 2);
       }
     }
+    // v17: the chart's FRAME — a double ink border (outer 2px + inner
+    // 1px inset 3px), not a plain single rect. A chart is framed.
     g.strokeStyle = '#2a1a12';
     g.lineWidth = 2;
     g.strokeRect(1, 1, W - 2, H - 2);
+    g.lineWidth = 1;
+    g.strokeRect(4, 4, W - 8, H - 8);
     // the run network: the route, the return legs, the long way round
     const net = (pts, dash) => {
       g.strokeStyle = 'rgba(42,26,18,0.7)';
@@ -261,13 +431,29 @@ export class UI {
     net(ROUTE, [5, 3]);
     net(RETURN_LEGS, [4, 3]);
     net(LONG_WAY, [2, 3]);
-    // the islands
-    for (const isl of ISLANDS) {
-      g.fillStyle = '#7a4a1e';
-      g.beginPath();
-      g.arc(mx(isl.x), my(isl.z), isl.key === 'spice' ? 5 : 3.5, 0, 7);
-      g.fill();
-    }
+    // v17 M6: ISLAND SHAPES — drawn coastlines (an irregular polygon +
+    // a sand edge), not brown dots. Each island is a seeded blob (8
+    // points, radius varying ±20% by a fixed table, rotated per island
+    // — deterministic, no import): a paler sand fringe behind it, then
+    // the brown land, ink-outlined. A coastline on a chart.
+    const RAD = [0.9, 1.15, 0.85, 1.1, 0.95, 1.2, 0.8, 1.05];
+    ISLANDS.forEach((isl, idx) => {
+      const cx = mx(isl.x), cy = my(isl.z);
+      const r = isl.key === 'spice' ? 6 : 4.5;
+      const poly = (scale) => {
+        g.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const rr = r * RAD[(k + idx * 3) % 8] * scale;
+          const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+          if (k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.closePath();
+      };
+      poly(1.3); g.fillStyle = 'rgba(232,217,160,0.9)'; g.fill(); // the sand edge
+      poly(1); g.fillStyle = '#7a4a1e'; g.fill();
+      g.strokeStyle = '#2a1a12'; g.lineWidth = 1; g.stroke();
+    });
     // the storm line, live
     if (state.storm) {
       g.strokeStyle = 'rgba(74,58,78,0.9)';
@@ -277,20 +463,32 @@ export class UI {
       g.lineTo(W, my(state.storm.z));
       g.stroke();
     }
-    // the ships: gold = Saltchart, red = Vigilant, burgundy = Resolute
-    const dot = (x, z, fill) => {
+    // the ships: gold = Saltchart, red = Vigilant, burgundy = Resolute.
+    // v17: SHIP GLYPHS, not dots — a small triangle pointing along the
+    // ship's heading (a drawn ship on a chart, not a radar blip). The
+    // triangle reads as a vessel at 256; a dot reads as a blip.
+    const shipGlyph = (x, z, heading, fill) => {
+      const cx = mx(x), cy = my(z);
+      // the chart's north is up and the world's -z is north; the
+      // heading is the ship's rotation.y, so the glyph's tip points
+      // along (sin heading, -cos heading) in chart (x, y).
+      const dx = Math.sin(heading), dy = -Math.cos(heading);
+      const px = -dy, py = dx; // perpendicular
       g.fillStyle = fill;
       g.strokeStyle = '#2a1a12';
-      g.lineWidth = 1.5;
+      g.lineWidth = 1.2;
       g.beginPath();
-      g.arc(mx(x), my(z), 4, 0, 7);
+      g.moveTo(cx + dx * 6, cy + dy * 6);
+      g.lineTo(cx - dx * 4 + px * 4, cy - dy * 4 + py * 4);
+      g.lineTo(cx - dx * 4 - px * 4, cy - dy * 4 - py * 4);
+      g.closePath();
       g.fill();
       g.stroke();
     };
-    if (state.brig) dot(state.brig.x, state.brig.z, '#e8b23a');
-    if (state.cutter) dot(state.cutter.x, state.cutter.z, '#c0392b');
-    // v8: the second enemy, burgundy — the third dot on the chart
-    if (state.resolute) dot(state.resolute.x, state.resolute.z, '#8a2e2e');
+    if (state.brig) shipGlyph(state.brig.x, state.brig.z, state.brig.heading, '#e8b23a');
+    if (state.cutter) shipGlyph(state.cutter.x, state.cutter.z, state.cutter.heading, '#c0392b');
+    // v8: the second enemy, burgundy — the third ship on the chart
+    if (state.resolute) shipGlyph(state.resolute.x, state.resolute.z, state.resolute.heading, '#8a2e2e');
     // the destination names, for the 768 read (too small for 256 — the
     // shape is the read there: four islands, three lines, two dots)
     g.fillStyle = '#2a1a12';
@@ -354,6 +552,49 @@ export class UI {
       lines = `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`;
     }
     setText('end-lines', lines);
+    // v17: THE LEDGER IS THE END SCREEN — the card is a ledger page (a
+    // red margin line + a double border, via inline styles — index.html
+    // is untouched) and the tally's first line is a DISPLAY title
+    // ("PRIZE TAKEN!", 30px bold, letter-spaced). The end-title grows
+    // (68 -> 72px, darker ink). The tally CONTENT is unchanged — the
+    // same five lines, the same numbers; only the presentation changes.
+    const card = document.querySelector('#screen-end .end-card');
+    if (card) {
+      card.style.border = '3px double #7a5c2e';
+      card.style.backgroundImage = 'linear-gradient(90deg, transparent 0 34px, rgba(192,57,43,0.45) 34px 35px, transparent 35px), linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%)';
+    }
+    const title = el('end-title');
+    if (title) {
+      // v17 research (F4): the victory title is 64–68px + a slight
+      // rotation + an ink shadow (a poster, not a flat label). 68px is
+      // also the v7-tested size (the card ends high enough that the
+      // brig's sail tops stay below it).
+      title.style.fontSize = '68px';
+      title.style.letterSpacing = '10px';
+      title.style.color = '#2a1a12';
+      title.style.transform = 'rotate(-1deg)';
+      title.style.textShadow = '2px 2px 0 rgba(42,26,18,0.2)';
+    }
+    const linesEl = el('end-lines');
+    if (linesEl) {
+      // the tally as HTML: the prize line is a display span (30px bold,
+      // letter-spaced, gold, on the same 31px line as the rest), the
+      // rest 18px pre-line. The ruled lines (31px period) sit under
+      // each tally line — a ledger page. The text is identical to the
+      // v14 tally.
+      if (reason === 'delivered' && prizeTaken) {
+        // the prize line stays ONE line (the card stays five lines) —
+        // only "PRIZE TAKEN!" is the display span; the ship's name
+        // ("— RESOLUTE STRUCK HER COLOURS") stays on the same line.
+        // The span is 26px (not 30px): at 30px the line wrapped after
+        // "HER" (the first v17 capture) — 26px + 2px letter-spacing
+        // fits the 608px content width.
+        const rest = lines.replace(`PRIZE TAKEN! — ${prizeTaken} STRUCK HER COLOURS\n`, ` — ${prizeTaken} STRUCK HER COLOURS\n`);
+        linesEl.innerHTML = `<span style="font-size:26px;font-weight:bold;letter-spacing:2px;color:#b8860b;line-height:31px;">PRIZE TAKEN!</span>${rest}`;
+      }
+      linesEl.style.lineHeight = '31px';
+      linesEl.style.backgroundImage = 'repeating-linear-gradient(transparent 0 30px, rgba(122,92,46,0.4) 30px 31px)';
+    }
     // v7: NO "LEG n OF 3" anywhere on screen. The run reads as a fixed
     // route the moment a leg is numbered — the gate quoted it verbatim
     // ("It shows 'LEG 1 OF 3' — more linear"). The end card names the

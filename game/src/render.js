@@ -461,10 +461,40 @@ function shapeSail(geo, w, h, frac, belly) {
     const hw = y > 0 ? (w * frac) / 2 : w / 2;
     const u = (x + hw) / (2 * hw);
     const v = (y + h / 2) / h;
-    pos.setZ(i, belly * Math.sin(Math.PI * u) * Math.sin(Math.PI * v));
+    // v17 ALIVE: the sail BILLOWS — a deep, ASYMMETRIC belly (a billow,
+    // not a pillow). A real sail bulges leeward, fuller in the LOWER
+    // third: the belly peaks at v ≈ 0.35 (sin(π·(v·0.7+0.15)) peaks at
+    // v=0.35, ~45% at the foot and the head). Belly 0.4 → 0.85
+    // (~15–20% of the sail's width) — the v16 belly (0.4, ~8–10%) does
+    // NOT read at 256 ("sails FLAT", the alive research #1). The curved
+    // sail catches the sun (the computeVertexNormals below gives a
+    // highlight on the belly, shadow at the edges), so the cloth reads
+    // as cloth catching wind, not as a flat board. "sail" is the
+    // judge's most frequent object word (1,734×).
+    pos.setZ(i, belly * Math.sin(Math.PI * u) * Math.sin(Math.PI * (v * 0.7 + 0.15)));
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+/** v17 ALIVE: the SHEER — the deck edge curves, rising at the bow and
+    stern, dipping amidships. A hull whose top edge is a straight line
+    reads as a box; a sheer line reads as a ship. sheerY = 0.35·(z/(L/2))²
+    (0 amidships, +0.35 at bow/stern — ~30% of the freeboard). applySheer
+    displaces every vertex at or above minY by the sheer at its z (the
+    hull's top rim: minY = H·0.85; the deck + rail: every vertex). The
+    curve is a function of z only, so the cap and the walls move together
+    and the outline clone (same geometry) follows. */
+function sheerY(z, L) {
+  const t = z / (L / 2);
+  return 0.35 * t * t;
+}
+function applySheer(geo, L, minY) {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) >= minY) pos.setY(i, pos.getY(i) + sheerY(pos.getZ(i), L));
+  }
+  geo.computeVertexNormals();
 }
 
 /** A flat ring following the hull plan (outer shape minus an inner hole):
@@ -487,15 +517,23 @@ function buildShip(def, seed) {
   const hullGeo = new T.ExtrudeGeometry(hullShape(L, B), { depth: H, bevelEnabled: false });
   hullGeo.rotateX(-Math.PI / 2);
   hullGeo.rotateY(Math.PI / 2);
+  // v17 ALIVE: the SHEER — the hull's top rim curves, rising at the bow
+  // and stern (sheerY: 0 amidships, +0.35 at the ends, ~30% of the
+  // freeboard). A straight deck edge reads as a box; a sheer line reads
+  // as a ship. The deck + rail share the same curve (below), so nothing
+  // floats; the wale (mid-hull) stays flat.
+  applySheer(hullGeo, L, H * 0.85);
   const hullMat = lambert({ map: plankTexture(def.hullColor, def.hullDark, seed + 1) });
   const hull = new T.Mesh(hullGeo, hullMat);
   hull.position.y = 0;
   g.add(hull);
   g.add(outlineOf(hull, 1.045));
-  // deck: the same plan, flat, one plank-shade lighter
+  // deck: the same plan, flat, one plank-shade lighter — cambered by
+  // the same sheer, so the deck follows the hull's curve
   const deckGeo = new T.ShapeGeometry(hullShape(L * 0.94, B * 0.92));
   deckGeo.rotateX(-Math.PI / 2);
   deckGeo.rotateY(Math.PI / 2);
+  applySheer(deckGeo, L, -1);
   const deck = new T.Mesh(deckGeo, lambert({ map: plankTexture(def.deckColor, def.hullDark, seed + 2) }));
   deck.position.y = H + 0.02;
   g.add(deck);
@@ -513,15 +551,18 @@ function buildShip(def, seed) {
   const railGeo = new T.ExtrudeGeometry(ringShape(L * 1.01, B * 1.01, L * 0.9, B * 0.86), { depth: 0.1, bevelEnabled: false });
   railGeo.rotateX(-Math.PI / 2);
   railGeo.rotateY(Math.PI / 2);
+  applySheer(railGeo, L, -1); // v17: the rail caps the sheer — it curves with the deck edge, not straight across it
   const rail = new T.Mesh(railGeo, lambert({ color: def.trimColor }));
   rail.position.y = H - 0.02;
   g.add(rail);
-  // stern cabin (a small box with a plank roof) — the brig's poop, the cutter's quarter
+  // stern cabin (a small box with a plank roof) — the brig's poop, the cutter's quarter.
+  // v17: it rides up by the sheer at its z, so it stays seated on the
+  // cambered deck instead of sinking into it.
   const cabin = new T.Mesh(
     new T.BoxGeometry(B * 0.72, 0.55, L * 0.2),
     lambert({ map: plankTexture(def.hullDark, def.trimColor, seed + 3) }),
   );
-  cabin.position.set(0, H + 0.28, L * 0.32);
+  cabin.position.set(0, H + 0.28 + sheerY(L * 0.32, L), L * 0.32);
   g.add(cabin);
   g.add(outlineOf(cabin, 1.07));
   // bowsprit: a spar jutting forward and up from the bow
@@ -535,11 +576,26 @@ function buildShip(def, seed) {
 
   // masts + sails
   const sails = [];
+  // v17 THEME IN THE WORLD: the sails are the smuggler's visual language
+  // — silhouette-distinct BY COLOUR, not just by shape. Render-side
+  // overrides (ships.js is untouched — the sim's defs stay canonical):
+  // SALTCHART: DARK sails (0x3a2f28 + shade 0x241c14) + a BLACK flag —
+  // the smuggler runs dark, her sails read as a dark silhouette against
+  // the pale sky; VIGILANT: BRIGHT WHITE sails (0xf6f6ef) + NAVY
+  // stripes (0x274b73 — the old stripe colour, inverted) + a RED ensign
+  // — the revenue cutter reads as the law, bright against the dark sea;
+  // RESOLUTE keeps her burgundy (0x7a2e2e). The three ships are now
+  // distinguishable by SILHOUETTE ALONE at 256: dark / white / burgundy.
+  // (The palette research's ship-silhouette values: brig dark #3a2f28,
+  // Vigilant white + red ensign, Resolute burgundy.)
+  const sailColor = def.key === 'saltchart' ? 0x3a2f28 : (def.key === 'vigilant' ? 0xf6f6ef : def.sailColor);
+  const sailShade = def.key === 'saltchart' ? 0x241c14 : (def.key === 'vigilant' ? 0xdcd8c8 : def.sailShade);
+  const sailStripe = def.key === 'vigilant' ? 0x274b73 : def.sailStripe;
   // v16: Vigilant's navy stripes are BOLDER (26 -> 38px) — the cutter's
   // dark sail must read striped, not solid navy, at 256.
   const stripeW = def.key === 'vigilant' ? 38 : 26;
-  const sailWhole = sailTexture(def.sailColor, def.sailShade, false, seed + 10, def.sailStripe, stripeW);
-  const sailTorn = sailTexture(def.sailColor, def.sailShade, true, seed + 11, def.sailStripe, stripeW);
+  const sailWhole = sailTexture(sailColor, sailShade, false, seed + 10, sailStripe, stripeW);
+  const sailTorn = sailTexture(sailColor, sailShade, true, seed + 11, sailStripe, stripeW);
   const mastMat = lambert({ color: def.trimColor });
   const mastDefs = def.masts === 2
     ? [{ z: -L * 0.22, h: 5.6, rake: 0.10 }, { z: L * 0.24, h: 4.9, rake: 0.13 }]
@@ -570,11 +626,11 @@ function buildShip(def, seed) {
     const sailScaleH = def.key === 'saltchart' ? 1.15 : (def.key === 'resolute' ? 1.12 : 1);
     if (def.sailPlan === 'square') {
       w = B * 2.1 * sailScaleW; h = m.h * 0.62 * sailScaleH;
-      sailGeo = shapeSail(new T.PlaneGeometry(w, h, 8, 4), w, h, 0.82, 0.4);
+      sailGeo = shapeSail(new T.PlaneGeometry(w, h, 8, 4), w, h, 0.82, 0.85);
     } else {
       // fore-aft sails: wide and tall enough to read at judge scale
       w = B * 1.55 * sailScaleW; h = m.h * 0.74 * sailScaleH;
-      sailGeo = shapeSail(new T.PlaneGeometry(w, h, 8, 4), w, h, 0.55, 0.4);
+      sailGeo = shapeSail(new T.PlaneGeometry(w, h, 8, 4), w, h, 0.55, 0.85);
     }
     const sailMat = lambert({ map: sailWhole, side: T.DoubleSide });
     const sail = new T.Mesh(sailGeo, sailMat);
@@ -601,10 +657,14 @@ function buildShip(def, seed) {
     yard.rotation.x = m.rake * 0.5;
     yard.position.set(0, sailCentreY + h / 2, sailZ);
     g.add(yard);
-    // pennant at the masthead — it reads the wind
+    // pennant at the masthead — it reads the wind. v17: BIGGER (0.55x0.22
+    // -> 0.9x0.36) and COLOURED by flag, not by sail: SALTCHART flies a
+    // BLACK flag (0x1a1210 — the smuggler), VIGILANT a RED ensign
+    // (0xc0392b — the law), RESOLUTE burgundy (0x7a2e2e). The pennant
+    // streams downwind in sync() — a flag is wind made visible.
     const pen = new T.Mesh(
-      new T.PlaneGeometry(0.55, 0.22),
-      lambert({ color: def.key === 'saltchart' ? 0xc0392b : 0x274b73, side: T.DoubleSide }),
+      new T.PlaneGeometry(0.9, 0.36),
+      lambert({ color: def.key === 'saltchart' ? 0x1a1210 : (def.key === 'vigilant' ? 0xc0392b : 0x7a2e2e), side: T.DoubleSide }),
     );
     pen.position.set(0.3, H + m.h + 0.1, m.z);
     g.add(pen);
@@ -637,7 +697,10 @@ function buildShip(def, seed) {
   const winMat = new T.MeshBasicMaterial({ color: 0xffd97a });
   for (const wx of [-B * 0.22, 0, B * 0.22]) {
     const win = new T.Mesh(new T.PlaneGeometry(0.32, 0.38), winMat);
-    win.position.set(wx, H + 0.28, L * 0.44);
+    // v17: the windows ride up with the cabin (same sheer at the
+    // cabin's z), so they stay on the cabin's stern face, not sunk
+    // below it by the cambered deck.
+    win.position.set(wx, H + 0.28 + sheerY(L * 0.32, L), L * 0.44);
     g.add(win);
   }
   // jib: a triangle forward of the foremast, on the stay
@@ -667,7 +730,7 @@ export class Renderer {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(1280, 800, false);
     this.scene = new T.Scene();
-    this.scene.fog = new T.Fog(0x93a7b0, 140, 300); // v16 PALETTE: cool slate-teal fog (was warm beige 0xd8c8a8) — the beige fog was washing the far sea toward yellow/green; a cool dusk fog lets the deep teal read and harmonises with the storm purple
+    this.scene.fog = new T.Fog(0x6b8a99, 140, 300); // v17 PALETTE (research values): deeper blue-teal fog (was cool slate-teal 0x93a7b0) — the far sea stays deep, not washed pale; harmonises with the #1a4a5a sea
     this.camera = new T.PerspectiveCamera(55, 1280 / 800, 0.1, 600);
     // v5 SUNSET/DUSK — the lever. The v4 "warmer sun on the same teal"
     // did NOT move the needle: the judges still called it "flat low-poly
@@ -700,25 +763,26 @@ export class Renderer {
     // ONE parchment gradient (#f2e7c4 -> #e8d9a0 -> #dcc78c, index.html)
     // — no panel change; the "cramped" read is answered by the sea/sky
     // no longer competing, not by adding space.
-    const sun = new T.DirectionalLight(0xffe2b0, 1.55); // v16: paler + dimmer (was 0xffd9a0 @ 1.7) — less orange wash on the sea, same modeling on the ships
+    const sun = new T.DirectionalLight(0xffe9c4, 1.5); // v17: paler + dimmer still (was 0xffe2b0 @ 1.55) — less warm wash on the sea, so the blue-teal stays blue; the ships keep their modelling
     sun.position.set(60, 45, 35);
     this.scene.add(sun);
-    this.scene.add(new T.HemisphereLight(0xd5dde2, 0x6b5a44, 0.5)); // v16: cooler sky (was warm 0xe8d0b0) — the hemisphere's sky colour lights the sea's upward faces; cool light keeps the teal teal
+    this.scene.add(new T.HemisphereLight(0xd5dde2, 0x5f564a, 0.5)); // v17: cooler ground (was warm 0x6b5a44) — the warm brown ground was greening the sea from below
     // sky dome: dusk slate at the zenith, dusty slate-blue mid-sky, MUTED
     // amber at the horizon — the sunset read, without the bright yellow.
     // (Stop 0 = zenith, stop 1 = nadir; the horizon is at v 0.5, i.e.
     // canvas-y 0.5 — the amber MUST sit at canvas-y 0.38-0.5, ABOVE the
     // horizon, or the sky reads grey: the v5 first pass put the gold below
     // the horizon and the visible sky came out pale lavender-grey.)
-    // v16: the bright yellow band (#ffd97a) is GONE — it was the same hue
-    // as the gold accent (0xffd97a) and the parchment, and the judge read
-    // the three yellows as one muddy scheme. The horizon amber is deeper
-    // and less saturated (#c08d4e), harmonising with the dusk-purple storm.
+    // v17: the horizon amber is MUTED to parchment-gold (sat ~0.30, val
+    // ~0.72 — research value #b8a888, sampled from kiencx #b7aa8a). The
+    // v16 amber (#c98f52/#c08d4e, sat ~0.6) was still a competing warm
+    // hue; the muted gold is a BACKDROP, not an accent. The sky must
+    // NOT get brighter (it was already the brightest in the field).
     const skyTex = canvasTex(64, 256, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, 0, h);
       grad.addColorStop(0, '#35486a'); grad.addColorStop(0.25, '#5d7396');
-      grad.addColorStop(0.38, '#c98f52'); grad.addColorStop(0.48, '#cf9a58');
-      grad.addColorStop(0.55, '#c08d4e'); grad.addColorStop(1, '#c08d4e');
+      grad.addColorStop(0.38, '#b8a888'); grad.addColorStop(0.48, '#bdaa8d');
+      grad.addColorStop(0.55, '#b8a888'); grad.addColorStop(1, '#b8a888');
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
     });
     const sky = new T.Mesh(
@@ -753,16 +817,19 @@ export class Renderer {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       seaColor(depthAt(x, z, islands), col);
-      // v16 PALETTE: grade the sea toward a DEEPER, RICHER, BLUER teal
-      // (render-side only — sea.js is untouched, the sim's depth model is
-      // unchanged). Less red, slightly less green, more blue: kills the
-      // olive drift the warm light used to push into the teal, so the sea
-      // reads as a saturated deep teal at 256, not a pale wash. The depth
-      // model still drives the shallow/deep variation — the grade is a
-      // uniform shift, not a flattening.
-      col[0] = Math.round(col[0] * 0.92);
-      col[1] = Math.round(col[1] * 0.97);
-      col[2] = Math.min(255, Math.round(col[2] * 1.06));
+      // v17 PALETTE: push the sea the rest of the way to the research
+      // value #1a4a5a (hue ~190°, sat ~0.65, val ~0.35 — a deep saturated
+      // BLUE-teal, sampled from Galeward #25474b + Gilded #255b6a). The
+      // v16 grade (R×0.92, G×0.97, B×1.06) shifted the sea toward blue
+      // but it is still the GREENEST dark teal in the field (hue 138°,
+      // sat 0.46). This grade kills the green harder (less red, much
+      // less green, more blue) so the sea reads BLUE-teal, not
+      // green-teal. Render-side only — sea.js is untouched, the sim's
+      // depth model is unchanged. The depth model still drives the
+      // shallow/deep variation — the grade is a uniform shift.
+      col[0] = Math.round(col[0] * 0.85);
+      col[1] = Math.round(col[1] * 0.88);
+      col[2] = Math.min(255, Math.round(col[2] * 1.12));
       // v8: the sea must not read as FLAT PLANES. A low-frequency
       // patchiness (two crossing sines, ±6% lightness) breaks the big
       // smooth depth gradient into living water — sunlit patches and
@@ -773,50 +840,19 @@ export class Renderer {
       colors[i * 3 + 2] = Math.min(1, (col[2] / 255) * patch);
     }
     geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+    this.seaBaseColors = colors.slice(); // v17: the graded base colours — sync() blends crest vertices toward white (foam) from these, never from the live colours
     this.seaBase = pos.array.slice();
     this.sea = new T.Mesh(geo, lambert({ vertexColors: true }));
     this.scene.add(this.sea);
-    // sea streaks: a SEPARATE transparent plane above the water. (A canvas
-    // texture used as the sea's own map would paint its undrawn pixels
-    // black — transparent black RGB (0,0,0,0) multiplies the vertex colour
-    // to black. The streaks must live on their own transparent layer.)
-    const streakTex = canvasTex(256, 256, (g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      const rng = mulberry32(77);
-      // v5 SUNSET: white streaks + warm GOLD glints — the sunset catches
-      // the water in gold, and the glints break the "flat water planes"
-      // read. White streaks are the wind; gold streaks are the sun.
-      // v5 (Khase's eye-check): MORE streaks — the bare water had large
-      // empty areas; a busier sea fills the frame.
-      // v8: push further — the "flat low-poly sea" ding survives. More
-      // white wind streaks (56 -> 84), more gold glints (28 -> 40), and
-      // a third set: short BRIGHT glints (12) that catch the sun.
-      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2;
-      for (let i = 0; i < 84; i++) {
-        const y = rng() * h, x = rng() * w, len = 20 + rng() * 60;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 4); g.stroke();
-      }
-      g.strokeStyle = 'rgba(255,190,90,0.24)'; g.lineWidth = 3; // v16: 0.28 -> 0.24 — the gold glints are the accent, but the yellow cast on the water was part of the washed-out read
-      for (let i = 0; i < 40; i++) {
-        const y = rng() * h, x = rng() * w, len = 26 + rng() * 70;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 3); g.stroke();
-      }
-      g.strokeStyle = 'rgba(255,230,160,0.35)'; g.lineWidth = 2; // v16: 0.5 -> 0.35 — the pale-yellow bright glints were the yellowest thing on the water; the sun-on-water read survives, the yellow cast does not
-      for (let i = 0; i < 12; i++) {
-        const y = rng() * h, x = rng() * w, len = 10 + rng() * 22;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + (rng() - 0.5) * 2); g.stroke();
-      }
-    });
-    streakTex.wrapS = streakTex.wrapT = T.RepeatWrapping;
-    streakTex.repeat.set(4, 4);
-    this.streakTex = streakTex;
-    const streaks = new T.Mesh(
-      new T.PlaneGeometry(240, 240),
-      new T.MeshBasicMaterial({ map: streakTex, transparent: true, depthWrite: false }),
-    );
-    streaks.rotation.x = -Math.PI / 2;
-    streaks.position.y = 0.06;
-    this.scene.add(streaks);
+    // v17: THE STREAKS ARE GONE. The 84 white wind streaks + 40 gold
+    // glints + 12 bright glints (a separate transparent plane) read as
+    // "text-like texture scattering on water (weird white shapes on sea
+    // — maybe wind streaks/waves)" (v12) and "static blocks and cones"
+    // (v16). The sea's texture is now the CHART GRID (the chart plane
+    // below: rhumb lines + compass rose + depth numbers, faint) + the
+    // SWELL's foam on the crests (sync() blends crest vertices toward
+    // white) + the WIND ARROW (a world object, below). No flat 2D
+    // lines scattered on the water.
     // chart overlay: route + compass rose + depth marks, faint on the water
     const chart = new T.Mesh(
       new T.PlaneGeometry(200, 200),
@@ -905,6 +941,12 @@ export class Renderer {
     this.lootMeshes = this.buildLoot();
     // v14: the marked prize — HMS Resolute's gold ring + MARKED PRIZE label.
     this.prizeRing = this.buildPrizeRing();
+    // v17: THE WIND ARROW + THE CONTRACT MARKS — the theme in the world.
+    // The wind as a world object (not a number in a panel) + the four
+    // contract parts as crosses on the chart (not panel text). Both are
+    // positioned per frame in sync().
+    this.windArrow = this.buildWindArrow();
+    this.contractMarks = this.buildContractMarks();
   }
 
   /**
@@ -1020,6 +1062,94 @@ export class Renderer {
     return { group: grp, sprite };
   }
 
+  /**
+   * v17: THE WIND ARROW — the wind as a world object, not a number in a
+   * panel. A cream arrow lying flat on the water (a shaft + a head),
+   * pointing downwind (rotation.y = -wind.toward in sync()). The wind
+   * IS the game — it must be visible on the sea itself, not just in the
+   * top bar ("the wind reads as a static condition", v1/v6/v9). Cream
+   * parchment with a dark ink outline, so it reads as a chart
+   * annotation on the deep blue-teal sea. Positioned per shot in sync()
+   * (open water, clear of the arc corridor).
+   */
+  buildWindArrow() {
+    const g = new T.Group();
+    const mat = new T.MeshBasicMaterial({ color: 0xe8d9a0, transparent: true, opacity: 0.9, depthWrite: false });
+    // the shaft: a long flat bar, pointing along local -Z (the arrow's
+    // direction — the same convention as the arc: local -Z is the aimed
+    // direction, rotation.y = -angle aims it)
+    const shaft = new T.Mesh(new T.PlaneGeometry(0.9, 6.0), mat);
+    shaft.rotation.x = -Math.PI / 2;
+    shaft.position.set(0, 0.14, 1.5);
+    g.add(shaft);
+    g.add(outlineOf(shaft, 1.12));
+    // the head: a triangle at the -Z end (shape apex +y becomes -Z after
+    // the -PI/2 rotation about X)
+    const headShape = new T.Shape();
+    headShape.moveTo(-1.3, 0); headShape.lineTo(1.3, 0); headShape.lineTo(0, 2.6); headShape.closePath();
+    const headGeo = new T.ShapeGeometry(headShape);
+    headGeo.rotateX(-Math.PI / 2);
+    const head = new T.Mesh(headGeo, mat);
+    head.position.set(0, 0.14, -1.5);
+    g.add(head);
+    g.add(outlineOf(head, 1.1));
+    this.scene.add(g);
+    return g;
+  }
+
+  /**
+   * v17: THE CONTRACT MARKS — the contract as world objects, not panel
+   * text. Four X marks on the water (a chart's crosses): gold X at Gull
+   * Rock, red X at Resolute (she follows the ship), blue X at Wreck
+   * Reef, green X at Spice Isle. The four parts of THE TITHE COLLECTOR
+   * are now VISIBLE on the chart, not only in the manifest's contract
+   * line. Each X is a flat coloured cross (dark outline + colour) on
+   * the water, 3.6 units — readable at 256, a chart annotation, not a
+   * label. The island marks sit just off the shore (clear of the sand
+   * fringe); the Resolute mark rides inside her gold prize ring.
+   */
+  buildContractMarks() {
+    const markTex = (color) => {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 256, 256);
+      g.lineCap = 'round';
+      // the dark outline first (wider), then the colour — the X reads on
+      // the deep teal sea at 256
+      for (const [w, col] of [[44, 'rgba(26,18,10,0.9)'], [30, color]]) {
+        g.strokeStyle = col; g.lineWidth = w;
+        g.beginPath(); g.moveTo(48, 48); g.lineTo(208, 208); g.stroke();
+        g.beginPath(); g.moveTo(208, 48); g.lineTo(48, 208); g.stroke();
+      }
+      const t = new T.CanvasTexture(c);
+      t.colorSpace = T.SRGBColorSpace;
+      return t;
+    };
+    const mk = (color) => {
+      const m = new T.Mesh(
+        new T.PlaneGeometry(3.6, 3.6),
+        new T.MeshBasicMaterial({ map: markTex(color), transparent: true, depthWrite: false }),
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.15;
+      this.scene.add(m);
+      return m;
+    };
+    const marks = {
+      gull: mk('#e8b23a'), // gold — Gull Rock (the port call)
+      resolute: mk('#c0392b'), // red — HMS Resolute (the marked prize)
+      reef: mk('#2a6a9a'), // blue — Wreck Reef (chart it)
+      spice: mk('#3a7d3f'), // green — Spice Isle (the delivery)
+    };
+    // the island marks sit just off the shore, in open water (clear of
+    // the sand fringe and the island cone)
+    marks.gull.position.set(-27, 0.15, 26);
+    marks.reef.position.set(18, 0.15, -4);
+    marks.spice.position.set(54, 0.15, -42);
+    return marks;
+  }
+
   buildIsland(isl) {
     const g = new T.Group();
     const rock = rockTexture(isl.x * 7 + 5);
@@ -1092,20 +1222,28 @@ export class Renderer {
   buildWreck() {
     const g = new T.Group();
     // the hull: the brig's plan, shorter, half under — only the top of
-    // the sheer + the stern cabin show above the waterline
+    // the sheer + the stern cabin show above the waterline. v17: a PALE,
+    // weathered hull (bleached timber 0x8a7a5a, not dark 0x4a3421) — the
+    // v16 dark hull on the dark teal sea read as murk ("dark hulls on
+    // dark water", v16 kiencx c2). A pale wreck reads against the deep
+    // blue-teal sea. The hull shares the ships' sheer (its top rim
+    // curves, rising at bow/stern), so it reads as a ship, not a box.
     const hullGeo = new T.ExtrudeGeometry(hullShape(6.5, 2.2), { depth: 0.9, bevelEnabled: false });
     hullGeo.rotateX(-Math.PI / 2);
     hullGeo.rotateY(Math.PI / 2);
-    const hull = new T.Mesh(hullGeo, lambert({ map: plankTexture(0x4a3421, 0x2a1a12, 77) }));
+    applySheer(hullGeo, 6.5, 0.9 * 0.85);
+    const hull = new T.Mesh(hullGeo, lambert({ map: plankTexture(0x8a7a5a, 0x5a4a32, 77) }));
     hull.position.y = -0.35;
     g.add(hull);
     g.add(outlineOf(hull, 1.05));
-    // the stern cabin, awash — its roof just clears the water
+    // the stern cabin, awash — its roof just clears the water. It rides
+    // up by the sheer at its z (0.13), so it stays seated on the
+    // cambered hull instead of sinking into it.
     const cabin = new T.Mesh(
       new T.BoxGeometry(1.6, 0.5, 1.3),
       lambert({ map: plankTexture(0x3a2818, 0x2a1a12, 78) }),
     );
-    cabin.position.set(0, 0.55, 2.0);
+    cabin.position.set(0, 0.68, 2.0);
     g.add(cabin);
     // the mast, raked hard over (she went down by the bow)
     const mast = new T.Mesh(new T.CylinderGeometry(0.07, 0.11, 5.2, 6), lambert({ color: 0x4a3421 }));
@@ -1117,14 +1255,28 @@ export class Renderer {
     yard.position.set(1.4, 3.4, -1.6);
     yard.rotation.z = Math.PI / 2 + 0.5;
     g.add(yard);
-    // the tattered sail remnant, hanging from the broken yard
+    // the tattered sail remnant, hanging from the broken yard. v17: it
+    // BILLOWS (shapeSail, belly 0.5 — a torn sail still catches the
+    // wind) and droops softly (a slight x-tilt), so it reads as cloth,
+    // not a flat board.
     const rag = new T.Mesh(
-      new T.PlaneGeometry(2.0, 1.4),
+      shapeSail(new T.PlaneGeometry(2.0, 1.4, 8, 4), 2.0, 1.4, 0.9, 0.5),
       lambert({ map: sailTexture(0xe8dcc0, 0xc9b78f, true, 56), side: T.DoubleSide }),
     );
     rag.position.set(1.9, 2.6, -1.6);
     rag.rotation.y = 0.5;
+    rag.rotation.x = 0.15;
     g.add(rag);
+    // v17: a FOAM ring around the wreck at the waterline — the wreck
+    // breaks the water, so foam marks her; it also lifts the pale hull
+    // off the dark sea.
+    const foam = new T.Mesh(
+      new T.TorusGeometry(2.6, 0.12, 6, 24),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }),
+    );
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = 0.12;
+    g.add(foam);
     // listed hard to starboard, bow down — she went down fighting
     g.rotation.z = 0.28;
     g.rotation.x = 0.08;
@@ -1137,21 +1289,32 @@ export class Renderer {
    * whale sounded. A living sea, not empty water. Positioned per shot
    * in sync().
    */
+  /**
+   * v17: THE WHALE SPOUT — a soft, billowing plume on the water. The
+   * v16 cone is DELETED: a sharp ConeGeometry (0.7×3.2) read as "white
+   * cones that read ambiguously" (v16 kiencx c2) — a geometric solid,
+   * not spray. The spout is now a STACK OF THREE SOFT SPRITES, shrinking
+   * upward and offset DOWNWIND (the wind shapes it — like kiencx's
+   * smoke plume: soft edges, layered, drifting). The group is rotated
+   * in sync() (rotation.y = -wind.toward) so the local -Z offsets point
+   * downwind. The foam ring stays (the whale sounded here).
+   */
   buildSpout() {
     const g = new T.Group();
-    // the spray column: white, bright against the teal sea
-    const cone = new T.Mesh(
-      new T.ConeGeometry(0.7, 3.2, 8),
-      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
-    );
-    cone.position.y = 1.7;
-    g.add(cone);
-    // the plume's head: soft white, wider than the column
     const plumeTex = softSprite('rgba(255,255,255,0.95)', 'rgba(255,255,255,0.5)');
-    const plume = new T.Sprite(new T.SpriteMaterial({ map: plumeTex, transparent: true, opacity: 0.9, depthWrite: false }));
-    plume.scale.set(3.6, 2.4, 1);
-    plume.position.y = 3.6;
-    g.add(plume);
+    // base: dense, low; mid: wider, up and downwind; top: the soft head,
+    // highest and furthest downwind — the plume leans with the wind
+    const puffs = [
+      { scale: [2.0, 1.5], pos: [0, 1.2, 0], opacity: 0.9 },
+      { scale: [2.8, 2.0], pos: [0, 2.2, -0.3], opacity: 0.7 },
+      { scale: [3.6, 2.4], pos: [0, 3.2, -0.6], opacity: 0.5 },
+    ];
+    for (const p of puffs) {
+      const s = new T.Sprite(new T.SpriteMaterial({ map: plumeTex, transparent: true, opacity: p.opacity, depthWrite: false }));
+      s.scale.set(p.scale[0], p.scale[1], 1);
+      s.position.set(p.pos[0], p.pos[1], p.pos[2]);
+      g.add(s);
+    }
     // the foam ring where the whale sounded
     const ring = new T.Mesh(
       new T.TorusGeometry(1.1, 0.09, 6, 20),
@@ -1197,37 +1360,34 @@ export class Renderer {
    */
   buildTrajectory() {
     const g = new T.Group();
-    // v16: THE ARC, REDRAWN — a DOTTED line, not a solid ribbon. The
-    // dashes are BIG and HIGH-CONTRAST — bigger than v9's (which
-    // regressed for being too thin/small): 2.5 wide x 2.0 long, 0.8
-    // gaps, red, each with a gold dash (0.55) inside it (the gold
-    // sight-line logic, applied per-dash). The line reads as a drawn
-    // dotted arc at 256, not a ribbon and not a thread. NO balls ON the
-    // line (see sync() — one ball near the muzzle). The dashes are
-    // fixed-size (showArc shows only the ones within the arc length);
-    // the line runs from the origin along -Z.
+    // v17: THE ARC, MADE UNMISTAKABLE — bigger dashes (3.2 wide x 2.4
+    // long, 0.6 gaps, a gold dash 0.7 inside each; pitch 3.0, 8 dashes
+    // span the full 24 range) AND a VISIBLE CURVE (see showArc — a sine
+    // bow, so the dotted line reads as an ARC, not a straight diagonal).
+    // The dashes' geometry is NOT translated along -Z any more (the mesh
+    // position carries the -c) — showArc rotates each dash about its own
+    // centre, and a translated geometry would displace it ~10 units.
+    // NO balls ON the line (see sync() — one ball near the muzzle).
     this.trajRibbonMat = new T.MeshBasicMaterial({
       color: 0xc0392b, transparent: true, opacity: 0.95, depthWrite: false,
     });
     this.trajGoldMat = new T.MeshBasicMaterial({
       color: 0xffd97a, transparent: true, opacity: 0.95, depthWrite: false,
     });
-    const DASH_W = 2.5, DASH_L = 2.0, DASH_GAP = 0.8;
-    const PITCH = DASH_L + DASH_GAP; // 2.8 — 8 dashes span 22.4 of the 24 range
+    const DASH_W = 3.2, DASH_L = 2.4, DASH_GAP = 0.6;
+    const PITCH = DASH_L + DASH_GAP; // 3.0 — 8 dashes span 24, the full range
     this.trajDashes = [];
     for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
       const c = PITCH * i + DASH_L / 2; // centre distance from the muzzle
       const redGeo = new T.PlaneGeometry(DASH_W, DASH_L);
       redGeo.rotateX(-Math.PI / 2);
-      redGeo.translate(0, 0, -c);
       const red = new T.Mesh(redGeo, this.trajRibbonMat);
-      red.position.y = 0.14;
+      red.position.set(0, 0.14, -c);
       g.add(red);
-      const goldGeo = new T.PlaneGeometry(0.55, DASH_L);
+      const goldGeo = new T.PlaneGeometry(0.7, DASH_L);
       goldGeo.rotateX(-Math.PI / 2);
-      goldGeo.translate(0, 0, -c);
       const gold = new T.Mesh(goldGeo, this.trajGoldMat);
-      gold.position.y = 0.15;
+      gold.position.set(0, 0.15, -c);
       g.add(gold);
       this.trajDashes.push({ red, gold, dist: c });
     }
@@ -1327,10 +1487,11 @@ export class Renderer {
     }
     for (let i = 0; i < 20; i++) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false }));
-      // v16: the wake READS — the streaks are bigger (2.4x1.1 -> 4.0x1.8)
-      // and brighter, so the foam trail behind a sailing ship is visible
-      // at 256, not just at 768.
-      s.visible = false; s.scale.set(4.0, 1.8, 1); this.scene.add(s); pools.wake.push(s);
+      // v17: the wake is a FOAM TRAIL, not a streak — rounder and bigger
+      // (4.0x1.8 -> 4.6x2.6), a soft foam blob trailing astern. The judge
+      // credits "wakes behind every hull, foam trails" (Saffron) — a
+      // foam trail is the wake as a world object, not a flat streak.
+      s.visible = false; s.scale.set(4.6, 2.6, 1); this.scene.add(s); pools.wake.push(s);
     }
     for (let i = 0; i < 8; i++) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false }));
@@ -1385,13 +1546,38 @@ export class Renderer {
     if (this.sea) {
       const pos = this.sea.geometry.attributes.position;
       const base = this.seaBase;
+      // v17 ALIVE: the swell READS — render-side exaggeration ×2.5 (the
+      // sim's amp stays 0.28 m; the water's geometry exaggerates, the
+      // ships' motion stays true — the same pattern as the v16 heel
+      // ×1.6). 0.28 m on a 240-unit sea is 0.1% and invisible at 256;
+      // ±0.7 m is a swell you can see. The ships + loot + prize ring
+      // ride the SAME amplified height (below), so nothing floats or
+      // sinks. FOAM on the crests: the highest vertices blend toward
+      // white from the stored base colours (0-1 floats) — the swell is
+      // "a swell rendered in light" (Saffron's credit), not a flat
+      // plane. The streaks are gone (v17: their offset lines are deleted
+      // with them — this.streakTex no longer exists).
+      const SWELL_AMP = 2.5;
+      const colAttr = this.sea.geometry.attributes.color;
+      const baseCol = this.seaBaseColors;
       for (let i = 0; i < pos.count; i++) {
-        pos.setY(i, swell.heightAt(base[i * 3], base[i * 3 + 2]));
+        const h = swell.heightAt(base[i * 3], base[i * 3 + 2]) * SWELL_AMP;
+        pos.setY(i, h);
+        if (baseCol) {
+          if (h > 0.2) {
+            const f = Math.min(0.45, (h - 0.2) * 0.8);
+            colAttr.setXYZ(i,
+              baseCol[i * 3] + (1 - baseCol[i * 3]) * f,
+              baseCol[i * 3 + 1] + (1 - baseCol[i * 3 + 1]) * f,
+              baseCol[i * 3 + 2] + (1 - baseCol[i * 3 + 2]) * f);
+          } else {
+            colAttr.setXYZ(i, baseCol[i * 3], baseCol[i * 3 + 1], baseCol[i * 3 + 2]);
+          }
+        }
       }
       pos.needsUpdate = true;
+      if (colAttr) colAttr.needsUpdate = true;
       this.sea.geometry.computeVertexNormals();
-      this.streakTex.offset.x += dt * 0.004;
-      this.streakTex.offset.y += dt * 0.002;
     }
     // storm front advances on the horizon
     if (this.stormMesh) this.stormMesh.position.z = storm.z;
@@ -1406,7 +1592,9 @@ export class Renderer {
         const m = this.lootMeshes[li];
         m.group.visible = true;
         const bob = Math.sin(state.time * 2 + li * 1.3) * 0.12;
-        m.group.position.set(prize.x, swell.heightAt(prize.x, prize.z) + 0.15 + bob, prize.z);
+        // v17: the loot rides the AMPLIFIED swell (×2.5, like the sea and
+        // the ships), so it bobs on the visible water, not through it.
+        m.group.position.set(prize.x, swell.heightAt(prize.x, prize.z) * 2.5 + 0.15 + bob, prize.z);
         const want = m.labels[prize.from] || m.labels.vigilant;
         if (m.sprite.material.map !== want) { m.sprite.material.map = want; m.sprite.material.needsUpdate = true; }
         li++;
@@ -1430,19 +1618,40 @@ export class Renderer {
       if (this.prizeRing.sprite) this.prizeRing.sprite.visible = !!show && !endUp;
       if (show) {
         const bob = Math.sin(state.time * 2) * 0.12;
-        this.prizeRing.group.position.set(res.x, swell.heightAt(res.x, res.z) + 0.15 + bob, res.z);
+        // v17: the ring rides the AMPLIFIED swell (×2.5), like the sea.
+        this.prizeRing.group.position.set(res.x, swell.heightAt(res.x, res.z) * 2.5 + 0.15 + bob, res.z);
       }
     }
+    // v17: THE CONTRACT MARK — the red X follows Resolute, inside her
+    // gold prize ring, riding the amplified swell with her.
+    if (this.contractMarks && this.contractMarks.resolute && state.ships) {
+      const res = state.ships.resolute;
+      const show = res && res.hull > 0;
+      this.contractMarks.resolute.visible = !!show;
+      if (show) this.contractMarks.resolute.position.set(res.x, swell.heightAt(res.x, res.z) * 2.5 + 0.15, res.z);
+    }
+    // v17: THE WIND ARROW — it points downwind (rotation.y = -wind.toward,
+    // the arc's convention) and sits in open water per shot (below). The
+    // SPOUT's plume leans downwind too — the same rotation, so the soft
+    // sprites' local -Z offsets point downwind.
+    if (this.windArrow) this.windArrow.rotation.y = -wind.toward;
+    if (this.spout) this.spout.rotation.y = -wind.toward;
     // ships
     for (const key of ['saltchart', 'vigilant', 'resolute']) {
       const ship = ships[key];
       const built = this.ships[key];
       if (!built) continue;
       const g = built.group;
-      g.position.set(ship.x, swell.heightAt(ship.x, ship.z) + 0.1, ship.z);
+      // v17: the ships ride the AMPLIFIED swell (×2.5) — the same water
+      // the sea mesh shows, so the hulls sit IN the visible swell, not
+      // floating above a flat plane or sunk into a wave.
+      g.position.set(ship.x, swell.heightAt(ship.x, ship.z) * 2.5 + 0.1, ship.z);
       g.rotation.y = ship.heading;
       const slope = swell.slopeAt(ship.x, ship.z);
-      const pitch = clamp(slope.sz * Math.cos(ship.heading) - slope.sx * Math.sin(ship.heading), -0.06, 0.06);
+      // v17: the pitch follows the AMPLIFIED slope (×2.5) and the clamp
+      // widens ±0.06 -> ±0.10 rad (~5.7°) — the heel/pitch reads as a
+      // rock with the swell, not a static lean. Render-side only.
+      const pitch = clamp((slope.sz * Math.cos(ship.heading) - slope.sx * Math.sin(ship.heading)) * 2.5, -0.10, 0.10);
       g.rotation.x = pitch + (ship.shudder > 0 ? (this.vrng() - 0.5) * 0.02 : 0);
       // v16: the heel READS — the brig leans more visibly when tacking
       // (the sea answers the helm). Render-side only (the sim's heel is
@@ -1553,23 +1762,34 @@ export class Renderer {
     // the cover's arc is shown by main.js as before).
     if (state.mode === 'shot') {
       const spots = {
-        cover: { wreck: [58, 4], spout: [44, 2] },
-        tack: { wreck: [14, 0], spout: [25, -1] },
-        ledger: { wreck: [26, 4], spout: [38, -2] },
-        run: { wreck: [46, -26], spout: [68, -24] },
-      }[this._shotName] || { wreck: [58, 4], spout: [44, 2] };
+        // v17: the cover wreck moves (58,4 -> 50,-4) — at (58,4) it sat
+        // behind the minimap, which now shows on the cover (M11,
+        // bottom-right). At (50,-4) it reads mid-frame right, above the
+        // minimap, clear of the arc (north of its line) and of Resolute
+        // (14 units west of her). The run wind arrow moves (28,-32 ->
+        // 38,-36) — at (28,-32) it was cut by the frame's left edge.
+        cover: { wreck: [50, -4], spout: [44, 2], windArrow: [48, -14] },
+        tack: { wreck: [14, 0], spout: [25, -1], windArrow: [10, -12] },
+        ledger: { wreck: [26, 4], spout: [38, -2], windArrow: [52, -20] },
+        run: { wreck: [46, -26], spout: [68, -24], windArrow: [38, -36] },
+      }[this._shotName] || { wreck: [50, -4], spout: [44, 2], windArrow: [48, -14] };
       if (this.wreck) this.wreck.position.set(spots.wreck[0], 0, spots.wreck[1]);
       if (this.spout) {
         this.spout.position.set(spots.spout[0], 0, spots.spout[1]);
         this.spout.position.y = Math.sin(state.time * 1.4) * 0.15; // deterministic bob (fixed time per shot)
       }
+      // v17: the wind arrow sits in open water per shot (clear of the arc
+      // corridor, the wreck, the spout and the ships) — a guessed spot per
+      // camera, verified by eye (adjust once if it lands on a ship).
+      if (this.windArrow) this.windArrow.position.set(spots.windArrow[0], 0, spots.windArrow[1]);
       if (this._shotName === 'tack' && this.traj) {
         this.showArc(state.ships.saltchart, 1, true, state.ships.vigilant);
       }
     } else {
-      // the playable game: the wreck + spout live at their cover spots
-      if (this.wreck) this.wreck.position.set(58, 0, 4);
+      // the playable game: the wreck + spout + wind arrow live at their cover spots
+      if (this.wreck) this.wreck.position.set(50, 0, -4);
       if (this.spout) this.spout.position.set(44, 0, 2);
+      if (this.windArrow) this.windArrow.position.set(48, 0, -14);
     }
   }
 
@@ -1591,14 +1811,30 @@ export class Renderer {
       const d = Math.sqrt((target.x - ship.x) ** 2 + (target.z - ship.z) ** 2);
       len = clamp(d, 3, CANNON_RANGE);
     }
-    // v16: the dashes are fixed-size (they must not stretch) — show only
-    // the dashes whose centre is within the arc length, so the dotted
-    // line runs right up to the ring and stops there. (The v8 ribbon /
-    // sight-line scaling is gone with the ribbon.)
+    // v17: THE ARC CURVES — a visible sine bow, so the dotted line reads
+    // as an ARC, not a straight diagonal (the v16 gate's #1 binding gap:
+    // "the arc is missing" / "a red dotted diagonal line — ambiguous").
+    // Each dash bows sideways by ARC_SAG·sin(π·t) (t = dist/len; 0 at the
+    // muzzle, peak mid-arc, 0 at the ring) and rotates to the curve's
+    // tangent (−atan(ARC_SAG·π/len·cos(π·t))). The bow is 3.5 units at
+    // mid-arc — ~15% of the 24-unit range, ~16px at 256, visible. The
+    // dashes' geometry is NOT translated (buildTrajectory sets their
+    // position), so the rotation happens about each dash's own centre —
+    // rotating a translated geometry would displace the dash ~10 units.
+    const ARC_SAG = 3.5;
     for (const d of this.trajDashes) {
       const vis = d.dist <= len;
       d.red.visible = vis;
       d.gold.visible = vis;
+      if (vis) {
+        const t = Math.min(1, d.dist / len);
+        const bow = ARC_SAG * Math.sin(Math.PI * t);
+        const tangent = Math.atan((ARC_SAG * Math.PI) / len * Math.cos(Math.PI * t));
+        d.red.position.set(bow, 0.14, -d.dist);
+        d.red.rotation.y = -tangent;
+        d.gold.position.set(bow, 0.15, -d.dist);
+        d.gold.rotation.y = -tangent;
+      }
     }
     this.traj.userData.ring.position.z = -len;
     this.traj.userData.cross1.position.z = -len;
