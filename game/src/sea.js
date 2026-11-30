@@ -96,11 +96,17 @@ export function depthAt(x, z, islands) {
 
 /** Lerp between two RGB colours, for the sea shader's shallow/deep blend. */
 export function seaColor(depth, out) {
-  // deep channel #1b7f8c -> warm turquoise shallow #56cfae -> sand fringe #e8d9a0
-  // (v4: warmed a touch toward green-gold — the v3 cool teal lost
-  // criterion 4 to warm palettes; the sea stays bright, never dark)
-  const deep = [0x1b, 0x7f, 0x8c];
-  const shal = [0x56, 0xcf, 0xae];
+  // v5 SUNSET: deep teal, rich and dark — the v4 sea read "flat low-poly
+  // teal" / "washed-out" against Galeward's apricot sky and deep teal.
+  // deep channel #084678 (dark teal, blue-dominant) -> rich teal shallow
+  // #1878a5 -> sand fringe #e8d9a0. The blue-dominant mix matters: under
+  // the warm sunset light a green-dominant teal shifts to OLIVE GREEN
+  // (the v5 first three passes) — the sea must stay TEAL, not green.
+  // v5 fix 4: the yellow parchment wash + sand + warm fog were also
+  // greening the sea, so the wash is cut (see chartTexture) and the fog
+  // cooled (see the Renderer constructor).
+  const deep = [0x08, 0x46, 0x78];
+  const shal = [0x18, 0x78, 0xa5];
   const sand = [0xe8, 0xd9, 0xa0];
   let a, b, t;
   if (depth > 0.55) { a = shal; b = deep; t = (depth - 0.55) / 0.45; }

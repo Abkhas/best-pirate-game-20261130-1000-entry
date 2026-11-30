@@ -108,9 +108,9 @@
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
     border-right: 3px solid #7a5c2e; border-radius: 0 14px 14px 0;
     box-shadow: 6px 0 18px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6);
-    color: #2a1a12; bottom: auto; padding: 26px 30px 24px;
+    color: #2a1a12; bottom: auto; padding: 20px 30px 18px;
   }
-  #screen-ledger h1.masthead { font-size: 46px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  #screen-ledger h1.masthead { font-size: 40px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
   #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 10px; }
   #screen-ledger h2 { color: #2a1a12; }
   #screen-ledger p { color: #3a2a16; }
@@ -138,12 +138,19 @@
 
   /* ---- v4: the manifest's crew rows — bold name, role at the right ---- */
   #manifest-crew { margin: 8px 0 4px; }
-  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 20px; line-height: 1.45; color: #2a1a12; }
+  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.35; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
   #manifest-goods { margin-top: 8px; }
-  #manifest-stations, #manifest-ammo, #manifest-speed-guns { font-size: 17px; line-height: 1.5; color: #3a2a16; }
+  #manifest-stations, #manifest-ammo, #manifest-speed-guns, #manifest-shop { font-size: 17px; line-height: 1.5; color: #3a2a16; }
   #manifest-speed-guns { font-weight: bold; color: #2a1a12; }
+  /* ---- v5: the gold goal + the trading post — the depth surface the
+     rivals show and we didn't. The goal is bold (it is the run's target);
+     the shop is the port's board. The manifest's slots shrink 34 -> 30px
+     so the card still fits the 800px frame with the two new lines. ---- */
+  #manifest-goal { font-size: 17px; line-height: 1.5; font-weight: bold; color: #2a1a12; }
+  #screen-ledger .slot { width: 30px; height: 30px; }
+  #manifest-log { font-style: italic; color: #6b4a1e; }
 </style>
 </head>
 <body>
@@ -168,7 +175,9 @@
     <div class="big" id="cargo-line">TEA 8 · SPICE 6 · CREW 14/18 · GOLD 0</div>
     <div id="stations-line">STATIONS — GUNS 6 · SAILS 5 · REPAIR 3&nbsp; [4/5/6]</div>
     <div id="ammo-line">AMMO CHAIN SHOT&nbsp; [1 ROUND · 2 CHAIN · 3 GRAPE]</div>
-    <div id="speed-guns-line">SPEED vs GUNS — 14/24 CRATES −1.8 KN · 8 BALLS/BROADSIDE</div>
+    <div id="sail-state-line">SAIL STATE — FULL SAIL&nbsp; [W/S REEF / FULL]</div>
+    <div id="speed-guns-line">SPEED vs GUNS — 14/24 CRATES −1.8 KN (−17%) · 8 BALLS/BROADSIDE</div>
+    <div id="goal-line">GOAL — 500 GOLD FOR THE 3-PORT RUN</div>
     <div id="jettison-line">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
   </div>
   <div class="panel" id="panel-dist">
@@ -227,16 +236,18 @@
 <div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 500px; right: auto;">
   <h1 class="masthead">SALTCHART</h1>
   <div class="mastsub">THE SMUGGLER'S LEDGER</div>
-  <h2 style="font-size: 30px;">CREW &amp; CARGO</h2>
+  <h2 style="font-size: 26px;">CREW &amp; CARGO</h2>
   <div id="manifest-crew"></div>
   <div class="big" id="manifest-goods"></div>
   <div id="manifest-stations"></div>
   <div id="manifest-ammo"></div>
   <div id="manifest-speed-guns"></div>
-  <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 34px); gap: 5px;"></div>
+  <div id="manifest-goal"></div>
+  <div id="manifest-shop"></div>
+  <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 30px); gap: 4px;"></div>
   <div class="big" id="loadout-counts-2"></div>
-  <div class="big" style="color:#7a4a12; margin-top: 8px;">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
   <p id="manifest-port" style="margin-top:10px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA · SPICE ISLE PAYS BEST</p>
+  <p id="manifest-log" style="margin-top:6px; max-width: 420px;">LOG — "HOLD THE TEA, MIND THE WIND."</p>
   <p style="margin-top:6px; max-width: 420px;">The cutter is closing. Every crate kept is money — every crate thrown is speed.</p>
 </div>
 

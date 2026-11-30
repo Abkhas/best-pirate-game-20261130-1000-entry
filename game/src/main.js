@@ -381,7 +381,9 @@ function stageCover(state) {
   const sternPoint = { x: 52.9, z: -7.05 };
   // camera south of the arc, looking north: the line runs across the
   // frame, brig left, cutter right, open water between them
-  return { cam: { pos: [48, 13, 14], look: [48, 0.5, -12] }, arcSide: 1, arcBright: true, wakes, arcTarget: sternPoint };
+  // v5 (Khase's eye-check): the camera sits 2 lower and looks 1 higher —
+  // the empty foreground sea shrinks, the ships + horizon fill the frame
+  return { cam: { pos: [48, 11, 14], look: [48, 1.5, -12] }, arcSide: 1, arcBright: true, wakes, arcTarget: sternPoint };
 }
 
 function stageTack(state) {
@@ -401,7 +403,8 @@ function stageTack(state) {
   state.time = 96;
   window.__ui.callout('TACK NOW', state.time);
   window.__ui.calloutUntil = Infinity;
-  return { cam: { pos: [30, 9, 8], look: [20, 1, -6] }, arcSide: null };
+  // v5: camera 1 lower, look 1 higher — less empty foreground sea
+  return { cam: { pos: [30, 8, 8], look: [20, 2, -6] }, arcSide: null };
 }
 
 function stageLedger(state) {
@@ -426,7 +429,8 @@ function stageLedger(state) {
   window.__ui.renderManifest(hold, state.stations, state.ammo);
   // the parchment card covers the left edge — hide the HUD panels it sits on
   document.getElementById('hud')?.classList.add('ledger-mode');
-  return { cam: { pos: [6, 11, 14], look: [14, 1, -2] }, arcSide: null };
+  // v5: camera 1 lower, look 1 higher — less empty foreground sea
+  return { cam: { pos: [6, 10, 14], look: [14, 2, -2] }, arcSide: null };
 }
 
 function stageRun(state) {
@@ -461,7 +465,8 @@ function stageRun(state) {
   // camera back and up, looking NE: the cutter falling behind on the
   // left, the brig big at the anchorage centre, Spice Isle behind it.
   // The DELIVERED card sits at the top of the frame, clear of the ships.
-  return { cam: { pos: [42, 11, -20], look: [58, 1, -44] }, arcSide: null, wakes, hideHud: true };
+  // v5: camera 1 lower, look 1 higher — less empty foreground sea
+  return { cam: { pos: [42, 10, -20], look: [58, 2, -44] }, arcSide: null, wakes, hideHud: true };
 }
 
 const STAGERS = { cover: stageCover, tack: stageTack, ledger: stageLedger, run: stageRun };

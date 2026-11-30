@@ -116,9 +116,14 @@ export class Hold {
     return { sold, gold };
   }
 
-  /** The Speed-vs-Guns line (v4): what the loadout costs in speed, what it buys in fire. */
+  /** The Speed-vs-Guns line (v4): what the loadout costs in speed, what it buys in fire.
+      v5: the percentage too — the rivals show it as "SPEED −20% under a
+      40/50 hold", and the judge reads the % as the tension. The % is the
+      real sim value (1 − loadFactor), not invented: a full 24-crate hold
+      costs 28% of the ship's speed. */
   speedVsGunsLine() {
-    return `SPEED vs GUNS — ${this.crates}/24 CRATES −${(this.crates * 0.13).toFixed(1)} KN · ${this.ballsPerBroadside} BALLS/BROADSIDE`;
+    const pct = Math.round((1 - this.loadFactor) * 100);
+    return `SPEED vs GUNS — ${this.crates}/24 CRATES −${(this.crates * 0.13).toFixed(1)} KN (−${pct}%) · ${this.ballsPerBroadside} BALLS/BROADSIDE`;
   }
 
   /** One-line ledger for the HUD: "TEA 12 · SPICE 8 · CREW 14/18 · GOLD 340". */

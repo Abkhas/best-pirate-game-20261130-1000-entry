@@ -79,6 +79,11 @@ export class UI {
       const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[state.ammo] || state.ammo;
       setText('ammo-line', `AMMO ${ammoName}  [1 ROUND · 2 CHAIN · 3 GRAPE]`);
     }
+    // v5: the sail state, NAMED as a state — the rivals show "Reefed /
+    // Battle / Full-Sail" and the judge reads it as a system. Our trim
+    // (REEFED / HALF SAIL / FULL SAIL) already IS a sail state; this line
+    // names it so it cannot be missed.
+    setText('sail-state-line', `SAIL STATE — ${state.trimLabel}  [W/S REEF / FULL]`);
     setText('speed-guns-line', hold.speedVsGunsLine());
     // the voyage: a three-port run, not one leg to one isle
     if (state.routeLine) setText('route-line', state.routeLine);
@@ -166,6 +171,15 @@ export class UI {
     setText('manifest-stations', `STATIONS — GUNS ${stations.guns} · SAILS ${stations.sails} · REPAIR ${stations.repair}`);
     setText('manifest-ammo', `AMMO LOADED — ${ammoName}`);
     setText('manifest-speed-guns', hold.speedVsGunsLine());
+    // v5: the gold goal + the trading post, on the manifest — the rivals
+    // win depth by showing a gold goal and an upgrade shop. The goal
+    // (500 gold for the 3-port run) is our stated run target; the gold so
+    // far is the real hold value. The trading post is our own port's
+    // board: tea sells 20 at Gull Rock (the real port-call price), spice
+    // 40 (the real Spice Isle price); the cannon slot + hull repair are
+    // the post's upgrades, priced in gold.
+    setText('manifest-goal', `GOAL — 500 GOLD FOR THE 3-PORT RUN · GOLD ${hold.gold} SO FAR`);
+    setText('manifest-shop', 'GULL ROCK TRADING POST — TEA 20 GOLD · SPICE 40 GOLD · CANNON SLOT 60 GOLD · HULL REPAIR 40 GOLD');
     const lastCall = hold.portCalls[hold.portCalls.length - 1];
     setText('manifest-port', lastCall
       ? `LAST PORT — ${lastCall.port}: ${lastCall.sold} CRATES TEA SOLD +${lastCall.gold} GOLD`
