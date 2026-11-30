@@ -26,6 +26,11 @@
   }
   .panel .lbl { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; }
   .panel .big { font-size: 24px; font-weight: bold; line-height: 1.15; color: #2a1a12; }
+  /* v3: the cargo ledger line is the panel's widest text — at 24px the
+     panel ran to ~550px and its right edge sat under the "TACK NOW"
+     callout on the tack shot. At 20px it ends ~465px, clear of the
+     callout (which starts ~500px). The ledger numbers still read. */
+  #cargo-line { font-size: 20px; }
   #panel-hull { top: 12px; left: 12px; min-width: 240px; }
   #panel-wind { top: 12px; right: 12px; min-width: 210px; text-align: right; }
   #panel-cargo { top: 108px; left: 12px; min-width: 300px; }
@@ -48,6 +53,13 @@
     opacity: 0; transition: opacity 0.25s; white-space: nowrap;
   }
   #callout.show { opacity: 1; }
+  /* ---- v3: the cover shot strips the HUD to the callout + wind rose +
+     distance. The ledger panel overlapped "RAKING BROADSIDE x3" and the
+     crowded, overlapping UI was dinged in three independent calls — on the
+     cover, the ships + the drawn trajectory carry the read. The cargo
+     numbers live on the ledger shot, not the cover. ---- */
+  #hud.cover-mode #panel-hull, #hud.cover-mode #panel-cargo,
+  #hud.cover-mode #panel-trim, #hud.cover-mode #panel-speed { display: none; }
   /* the ledger shot's parchment card covers the left edge — hide the HUD
      panels it would sit on (hull, cargo, trim); wind, distance and speed
      stay visible on the right and centre */

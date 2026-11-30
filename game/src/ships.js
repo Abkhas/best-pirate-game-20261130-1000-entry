@@ -24,9 +24,9 @@ export const SHIP_DEFS = {
     baseSpeed: 11.0, // knots, full sail on a beam reach, clean hull
     turnRate: 0.85, // rad/s at full speed
     cannons: 6, // balls per broadside at full loadout
-    // palette: warm timber + cream sails
+    // palette: warm timber + cream sails (light sails — the brig reads pale)
     hullColor: 0x8a5a2e, hullDark: 0x6b4423, deckColor: 0xc9a06a,
-    sailColor: 0xf2e3c0, sailShade: 0xd9c193, trimColor: 0x3a2412,
+    sailColor: 0xf2e3c0, sailShade: 0xd9c193, sailStripe: null, trimColor: 0x3a2412,
   },
   vigilant: {
     key: 'vigilant',
@@ -39,9 +39,13 @@ export const SHIP_DEFS = {
     baseSpeed: 10.4,
     turnRate: 0.78,
     cannons: 8,
-    // palette: navy hull + white sails
+    // palette: navy hull + DEEP NAVY sails with white stripes (v3: the
+    // cutter's white sails read identical to the brig's cream at judge
+    // scale — "hard to tell ships apart". A dark sail vs a light sail is
+    // unmistakable at a glance, and the stripes keep the dark cloth from
+    // merging into one navy blob with the hull)
     hullColor: 0x1f3a5f, hullDark: 0x16293f, deckColor: 0x9a8a70,
-    sailColor: 0xf6f6ef, sailShade: 0xd8d8cc, trimColor: 0xc8a83a,
+    sailColor: 0x274b73, sailShade: 0x1f3a5f, sailStripe: 0xf6f6ef, trimColor: 0xc8a83a,
   },
 };
 

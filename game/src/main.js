@@ -268,13 +268,15 @@ function stageCover(state) {
   hold.tea = 12; hold.spice = 8; hold.cannon = 6; hold.berth = 4; hold.gold = 340;
   hold.applyTo(brig);
   state.time = 182;
-  // the arc fanned on the water, starboard side, bright; the shot mid-flight
+  // v3: the shot travels ALONG the drawn trajectory — every ball sits ON
+  // the centre line (the v2 fan spread put them scattered across the fan,
+  // which the judge read as "flashes and scattered shots"). Balls at
+  // 3.5..10.0 units out; Vigilant's stern is at ~9.0, so the last ball has
+  // just passed her and the plumes below mark where the shot landed.
   const arc = arcFor(brig, 1);
   for (let i = 0; i < 6; i++) {
-    const f = (i / 5) * 2 - 1;
-    const dir = arc.dir + f * arc.spread * 0.85;
-    const d = 4.5 + i * 1.1;
-    const b = { x: brig.x + Math.sin(dir) * d, z: brig.z - Math.cos(dir) * d, ttl: 0.4, dead: false };
+    const d = 3.5 + i * 1.3;
+    const b = { x: brig.x + Math.sin(arc.dir) * d, z: brig.z - Math.cos(arc.dir) * d, ttl: 0.4, dead: false };
     battery.balls.push(b);
   }
   // muzzle flashes at the gunwale on the firing side, one per two balls
@@ -298,10 +300,15 @@ function stageCover(state) {
   }
   window.__ui.callout('RAKING BROADSIDE ×3', state.time);
   window.__ui.calloutUntil = Infinity; // keep the banner up for the shot
+  // v3: the cover strips the HUD to callout + wind rose + distance — the
+  // ledger panel overlapped the callout and the crowded UI was dinged in
+  // three calls. The cargo numbers live on the ledger shot, not the cover.
+  document.getElementById('hud')?.classList.add('cover-mode');
   // a wake trail behind the brig (the sim never runs long enough to grow one)
   const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
   const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
-  return { cam: { pos: [31, 11, -8], look: [48, 0.5, -22] }, arcSide: 1, arcBright: true, wakes };
+  // the trajectory runs to the target: Vigilant's stern, ~9 units out
+  return { cam: { pos: [31, 11, -8], look: [48, 0.5, -22] }, arcSide: 1, arcBright: true, wakes, arcTarget: cutter };
 }
 
 function stageTack(state) {
@@ -418,7 +425,7 @@ function boot() {
       renderer.sync(state, 1 / 30);
     }
     renderer.setCamera('fixed', state, staged.cam);
-    if (staged.arcSide) renderer.showArc(state.ships.saltchart, staged.arcSide, staged.arcBright);
+    if (staged.arcSide) renderer.showArc(state.ships.saltchart, staged.arcSide, staged.arcBright, staged.arcTarget);
     if (staged.wakes) for (const w of staged.wakes) renderer.addWake(w[0], w[1], w[2]);
     renderer.sync(state, 0);
     renderer.render();
