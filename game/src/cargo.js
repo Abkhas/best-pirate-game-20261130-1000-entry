@@ -3,7 +3,7 @@
 // the ledger that pays at delivery. Pure logic.
 //
 // The trade, in numbers the player can feel:
-//   crate (tea/spice) = payout at the far island, but weight (-0.13 kn each)
+//   crate (tea/spice) = payout at the far island, but weight (-CRATE_KN each)
 //   cannon slot       = +1 ball per broadside (2 base + slots, max 10)
 //   crew berth        = +1 crew hand (repair + turn), 10 base + slots
 // Jettison 1 crate mid-leg: an immediate +2 kn burst for 8 s (the crew
@@ -13,6 +13,12 @@
 export const HOLD_SLOTS = 24;
 export const TEA_PRICE = 25; // gold per crate of tea, delivered
 export const SPICE_PRICE = 40; // gold per crate of spice, delivered
+// v6: the Gull Rock port-call price, as a NAMED constant — the market
+// (HUD + manifest + chart) reads this same value, so the price on screen
+// is the price the sim actually pays, never a display-only number.
+export const GULL_ROCK_TEA_PRICE = 20; // gold per crate of tea, sold at Gull Rock
+export const CRATE_KN = 0.13; // knots of speed each crate costs (the weight)
+export const RUN_GOAL_GOLD = 500; // gold for the 3-port run — the stated target
 export const JETTISON_BURST_KN = 2.0;
 export const JETTISON_BURST_S = 8;
 
@@ -35,9 +41,9 @@ export class Hold {
   get crewMax() { return 18; }
   get ballsPerBroadside() { return Math.min(10, 2 + this.cannon); }
 
-  /** Speed multiplier from cargo weight: each crate costs 0.13 kn. */
+  /** Speed multiplier from cargo weight: each crate costs CRATE_KN. */
   get loadFactor() {
-    return 1 - (this.crates * 0.13) / 11;
+    return 1 - (this.crates * CRATE_KN) / 11;
   }
 
   /** Crew multiplier for turn rate and repair: a full berth helps. */
@@ -123,7 +129,7 @@ export class Hold {
       costs 28% of the ship's speed. */
   speedVsGunsLine() {
     const pct = Math.round((1 - this.loadFactor) * 100);
-    return `SPEED vs GUNS — ${this.crates}/24 CRATES −${(this.crates * 0.13).toFixed(1)} KN (−${pct}%) · ${this.ballsPerBroadside} BALLS/BROADSIDE`;
+    return `SPEED vs GUNS — ${this.crates}/24 CRATES −${(this.crates * CRATE_KN).toFixed(1)} KN (−${pct}%) · ${this.ballsPerBroadside} BALLS/BROADSIDE`;
   }
 
   /** One-line ledger for the HUD: "TEA 12 · SPICE 8 · CREW 14/18 · GOLD 340". */

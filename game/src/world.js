@@ -48,6 +48,26 @@ export const ROUTE = [
   { x: 68, z: -48 },
 ];
 
+// v6: THE CHART IS A NETWORK, NOT A CORRIDOR. The run is three legs, not
+// one: leg 1 home -> Spice Isle (ROUTE above), leg 2 Spice Isle -> Gull
+// Rock, leg 3 Gull Rock -> Wreck Reef -> home (main.js nextPort). The
+// chart draws ALL THREE legs, so the route reads as one choice among
+// several — and the LONG WAY ROUND (east of the reef, safer but slower)
+// as the alternative to threading the reef gap. These are presentation
+// data for the chart texture only; the sim's route is ROUTE.
+export const RETURN_LEGS = [
+  { x: 68, z: -48 }, // SPICE ISLE (leg 2 starts here)
+  { x: -38, z: 22 }, // GULL ROCK
+  { x: 8, z: -6 }, // WRECK REEF
+  { x: -62, z: 42 }, // HOME ANCHORAGE (the run returns here)
+];
+export const LONG_WAY = [
+  { x: -8, z: 10 }, // the south lane, where the choice is made
+  { x: 55, z: 6 }, // east of the reef, clear water
+  { x: 62, z: -22 },
+  { x: 68, z: -48 }, // SPICE ISLE, the same isle by the long way
+];
+
 export const REEF_GAP = { x: 32, z: -4 };
 
 /**

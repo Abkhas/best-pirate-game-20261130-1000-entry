@@ -13,7 +13,7 @@
 import { Ship, TRIM } from './ships.js';
 import { Wind, Swell } from './sea.js';
 import { Battery, arcFor, CANNON_RANGE } from './cannons.js';
-import { Hold, JETTISON_BURST_S } from './cargo.js';
+import { Hold, JETTISON_BURST_S, GULL_ROCK_TEA_PRICE } from './cargo.js';
 import { cutterBrain, captainBrain } from './ai.js';
 import { StormFront, WORLD, ROUTE, ISLANDS, agroundAt, inAnchorage, nmBetween } from './world.js';
 import { Renderer } from './render.js';
@@ -128,14 +128,14 @@ export function stepSim(state, dt, control) {
     if (out.jettison) jettison(state);
   }
 
-  // --- the port call (v4): Gull Rock buys tea at 20 a crate, once a leg.
+  // --- the port call (v4): Gull Rock buys tea at the named price, once a leg.
   // The route runs past the rock (closest ~17 units) — a call in sight of
   // it is money in hand and a lighter ship for the run to Spice Isle.
   if (!state.portCallDone) {
     const gull = ISLANDS.find((i) => i.key === 'gull');
     if (gull && dist2d(brig.x, brig.z, gull.x, gull.z) < 20) {
       state.portCallDone = true;
-      const call = hold.portCall('GULL ROCK', 20);
+      const call = hold.portCall('GULL ROCK', GULL_ROCK_TEA_PRICE);
       if (call) {
         event(state, 'port-call', { port: 'GULL ROCK', sold: call.sold, gold: call.gold });
         window.__ui && window.__ui.callout(`PORT CALL — GULL ROCK +${call.gold} GOLD`, state.time);
@@ -426,7 +426,10 @@ function stageLedger(state) {
   // roles, the goods in the hold, the stations and the Speed-vs-Guns
   // line. The v3 shot read as "a sailing log, not a manifest" because it
   // was a slot grid and a tally; the names and roles are the difference.
-  window.__ui.renderManifest(hold, state.stations, state.ammo);
+  // v6: the manifest renders from the LIVE state — the brig (station
+  // effects are the ship's real computed factors) and the storm (the
+  // captain's log goals carry the live storm distance).
+  window.__ui.renderManifest(hold, state.stations, state.ammo, state.ships.saltchart, state.storm);
   // the parchment card covers the left edge — hide the HUD panels it sits on
   document.getElementById('hud')?.classList.add('ledger-mode');
   // v5: camera 1 lower, look 1 higher — less empty foreground sea
@@ -466,7 +469,10 @@ function stageRun(state) {
   // left, the brig big at the anchorage centre, Spice Isle behind it.
   // The DELIVERED card sits at the top of the frame, clear of the ships.
   // v5: camera 1 lower, look 1 higher — less empty foreground sea
-  return { cam: { pos: [42, 10, -20], look: [58, 2, -44] }, arcSide: null, wakes, hideHud: true };
+  // v6: RE-FRAME — the cutter's sail was cropped by the left frame edge
+  // in v5. Pull back (wider view) and look 3 units further left, so the
+  // cutter's full sail sits inside the frame, left of the brig.
+  return { cam: { pos: [38, 12, -14], look: [55, 2, -44] }, arcSide: null, wakes, hideHud: true };
 }
 
 const STAGERS = { cover: stageCover, tack: stageTack, ledger: stageLedger, run: stageRun };

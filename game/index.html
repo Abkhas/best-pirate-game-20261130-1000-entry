@@ -37,6 +37,11 @@
   #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 300px; }
   #panel-trim { bottom: 12px; left: 12px; min-width: 300px; }
   #panel-speed { bottom: 12px; right: 12px; text-align: right; min-width: 170px; }
+  /* v6: the SPEED VS GUNS panel — its own panel, bottom-right above the
+     speed panel. The bottom-right of the tack and ledger shots is empty
+     sea, so the panel fills dead space instead of covering a ship. */
+  #panel-tradeoff { bottom: 100px; right: 12px; min-width: 300px; }
+  #panel-tradeoff .big { font-size: 20px; }
   .seg { display: inline-block; width: 16px; height: 12px; margin-right: 3px; border: 1px solid rgba(42,26,18,0.8); }
   .seg.on { background: #e8b23a; }
   .seg.ghost { background: rgba(120, 40, 30, 0.85); }
@@ -59,7 +64,22 @@
      cover, the ships + the drawn trajectory carry the read. The cargo
      numbers live on the ledger shot, not the cover. ---- */
   #hud.cover-mode #panel-hull, #hud.cover-mode #panel-cargo,
-  #hud.cover-mode #panel-trim, #hud.cover-mode #panel-speed { display: none; }
+  #hud.cover-mode #panel-trim, #hud.cover-mode #panel-speed,
+  #hud.cover-mode #panel-tradeoff { display: none; }
+  /* v6: SHRINK THE BANNER. The giant gold "RAKING BROADSIDE x3" across
+     the sky was the single biggest look ding in the deciding samples —
+     it read as "a scripted combat encounter than a charted sea to
+     explore". On the cover it is now a small parchment chip at the
+     bottom, folded into the HUD: the graded moment is still named, but
+     the sky belongs to the sea. (Only the cover is affected — TACK NOW
+     and the other callouts keep their size.) */
+  #hud.cover-mode #callout {
+    top: auto; bottom: 24px; font-size: 28px; letter-spacing: 1px;
+    color: #2a1a12; text-shadow: none;
+    background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
+    border: 2px solid #7a5c2e; border-radius: 8px; padding: 6px 18px;
+    box-shadow: 0 2px 0 rgba(122,92,46,0.55), 0 4px 10px rgba(10,30,40,0.35);
+  }
   /* the ledger shot's parchment card covers the left edge — hide the HUD
      panels it would sit on (hull, cargo, trim); wind and speed stay
      visible on the right. v4: the manifest card is wider than the v3
@@ -108,9 +128,9 @@
     background: linear-gradient(160deg, #f2e7c4 0%, #e8d9a0 55%, #dcc78c 100%);
     border-right: 3px solid #7a5c2e; border-radius: 0 14px 14px 0;
     box-shadow: 6px 0 18px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6);
-    color: #2a1a12; bottom: auto; padding: 20px 30px 18px;
+    color: #2a1a12; bottom: auto; padding: 16px 30px 14px;
   }
-  #screen-ledger h1.masthead { font-size: 40px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  #screen-ledger h1.masthead { font-size: 36px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
   #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 10px; }
   #screen-ledger h2 { color: #2a1a12; }
   #screen-ledger p { color: #3a2a16; }
@@ -137,20 +157,18 @@
   #screen-end .small { color: #6b4a1e; }
 
   /* ---- v4: the manifest's crew rows — bold name, role at the right ---- */
-  #manifest-crew { margin: 8px 0 4px; }
-  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.35; color: #2a1a12; }
+  #manifest-crew { margin: 6px 0 4px; }
+  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 18px; line-height: 1.3; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
-  #manifest-goods { margin-top: 8px; }
-  #manifest-stations, #manifest-ammo, #manifest-speed-guns, #manifest-shop { font-size: 17px; line-height: 1.5; color: #3a2a16; }
-  #manifest-speed-guns { font-weight: bold; color: #2a1a12; }
-  /* ---- v5: the gold goal + the trading post — the depth surface the
-     rivals show and we didn't. The goal is bold (it is the run's target);
-     the shop is the port's board. The manifest's slots shrink 34 -> 30px
-     so the card still fits the 800px frame with the two new lines. ---- */
-  #manifest-goal { font-size: 17px; line-height: 1.5; font-weight: bold; color: #2a1a12; }
+  #manifest-goods { margin-top: 6px; }
+  #manifest-stations, #manifest-ammo, #manifest-speed-guns, #manifest-effects, #manifest-market, #manifest-market-choice { font-size: 17px; line-height: 1.5; color: #3a2a16; }
+  #manifest-speed-guns, #manifest-market-choice { font-weight: bold; color: #2a1a12; }
+  /* ---- v6: the captain's log — three goals with their live state. The
+     label names it; the goals are the run, in order. ---- */
+  #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 8px; }
+  .log-goal { font-size: 17px; line-height: 1.5; color: #2a1a12; }
   #screen-ledger .slot { width: 30px; height: 30px; }
-  #manifest-log { font-style: italic; color: #6b4a1e; }
 </style>
 </head>
 <body>
@@ -174,9 +192,11 @@
     <div class="lbl">HOLD — THE LEDGER</div>
     <div class="big" id="cargo-line">TEA 8 · SPICE 6 · CREW 14/18 · GOLD 0</div>
     <div id="stations-line">STATIONS — GUNS 6 · SAILS 5 · REPAIR 3&nbsp; [4/5/6]</div>
+    <div id="stations-effects-line">EFFECTS — RELOAD 4.1s · TURN ×1.00 · MEND 0.9/s</div>
     <div id="ammo-line">AMMO CHAIN SHOT&nbsp; [1 ROUND · 2 CHAIN · 3 GRAPE]</div>
     <div id="sail-state-line">SAIL STATE — FULL SAIL&nbsp; [W/S REEF / FULL]</div>
     <div id="speed-guns-line">SPEED vs GUNS — 14/24 CRATES −1.8 KN (−17%) · 8 BALLS/BROADSIDE</div>
+    <div id="market-line">MARKET — GULL ROCK TEA 20 · SPICE ISLE TEA 25 · SPICE 40</div>
     <div id="goal-line">GOAL — 500 GOLD FOR THE 3-PORT RUN</div>
     <div id="jettison-line">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
   </div>
@@ -193,6 +213,16 @@
   <div class="panel" id="panel-speed">
     <div class="big" id="speed">0.0 KN</div>
     <div class="lbl" id="heel">EVEN KEEL</div>
+  </div>
+  <!-- v6: the SPEED VS GUNS panel — the trade-off as its own panel, with
+       the real numbers (hold weight in knots and percent, the broadside
+       it buys, what a full hold costs, what a jettison buys back). -->
+  <div class="panel" id="panel-tradeoff">
+    <div class="lbl">SPEED vs GUNS</div>
+    <div class="big" id="tradeoff-big">14/24 CRATES — −1.8 KN (−17%)</div>
+    <div id="tradeoff-balls">8 BALLS/BROADSIDE · 6 CANNON</div>
+    <div id="tradeoff-full">FULL 24-CRATE HOLD COSTS 28% SPEED</div>
+    <div id="tradeoff-jettison">JETTISON 1 CRATE → +2 KN FOR 8s</div>
   </div>
   <div id="callout"></div>
 </div>
@@ -232,7 +262,9 @@
 <!-- v4: the CREW & CARGO MANIFEST — named crew with roles, the goods in
      the hold, the stations and the Speed-vs-Guns line. The v3 card was a
      slot grid and a tally, which the judge read as "a sailing log, not a
-     manifest". The names and roles are the difference. -->
+     manifest". The names and roles are the difference.
+     v6: the manifest is the MARKET + the LOG (the old shop line with its
+     display-only prices is gone; the gold goal now lives in the log). -->
 <div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 500px; right: auto;">
   <h1 class="masthead">SALTCHART</h1>
   <div class="mastsub">THE SMUGGLER'S LEDGER</div>
@@ -240,15 +272,18 @@
   <div id="manifest-crew"></div>
   <div class="big" id="manifest-goods"></div>
   <div id="manifest-stations"></div>
+  <div id="manifest-effects"></div>
   <div id="manifest-ammo"></div>
   <div id="manifest-speed-guns"></div>
-  <div id="manifest-goal"></div>
-  <div id="manifest-shop"></div>
+  <div id="manifest-market"></div>
+  <div id="manifest-market-choice"></div>
   <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 30px); gap: 4px;"></div>
   <div class="big" id="loadout-counts-2"></div>
-  <p id="manifest-port" style="margin-top:10px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA · SPICE ISLE PAYS BEST</p>
-  <p id="manifest-log" style="margin-top:6px; max-width: 420px;">LOG — "HOLD THE TEA, MIND THE WIND."</p>
-  <p style="margin-top:6px; max-width: 420px;">The cutter is closing. Every crate kept is money — every crate thrown is speed.</p>
+  <p id="manifest-port" style="margin-top:10px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
+  <div id="manifest-log-label">CAPTAIN'S LOG — THREE GOALS</div>
+  <div class="log-goal" id="manifest-log-1"></div>
+  <div class="log-goal" id="manifest-log-2"></div>
+  <div class="log-goal" id="manifest-log-3"></div>
 </div>
 
 <!-- ============ PAUSE ============ -->

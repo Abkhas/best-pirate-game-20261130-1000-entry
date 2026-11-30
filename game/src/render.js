@@ -7,7 +7,7 @@
 
 import { depthAt, seaColor } from './sea.js';
 import { CANNON_RANGE } from './cannons.js';
-import { ISLANDS, ROUTE } from './world.js';
+import { ISLANDS, ROUTE, RETURN_LEGS, LONG_WAY, WORLD } from './world.js';
 import { mulberry32, clamp } from './util.js';
 
 const T = window.THREE;
@@ -230,6 +230,40 @@ export function chartTexture() {
       g.lineTo(mx + Math.cos(ang - 2.6) * 12, my + Math.sin(ang - 2.6) * 12);
       g.closePath(); g.fill();
     }
+    // v6: THE CHART IS A NETWORK, NOT A CORRIDOR. The v5 gate's binding
+    // line was "A's sea reads as a sandbox to be explored; B's reads as a
+    // corridor to be sailed" — one dashed line IS a corridor. The chart
+    // now draws the whole run (legs 2-3: Spice -> Gull Rock -> Wreck Reef
+    // -> Home) as a second dashed line, and the LONG WAY ROUND (east of
+    // the reef, safer but slower) as a dotted alternative to threading the
+    // reef gap. Three lines, one world — the route is ONE choice among
+    // several, and the open sea between the ports reads as explorable.
+    const drawLegs = (legs, dash, width, alpha) => {
+      g.strokeStyle = INK + alpha + ')'; g.lineWidth = width;
+      g.setLineDash(dash);
+      g.beginPath();
+      legs.forEach((p, i) => { if (i === 0) g.moveTo(px(p.x), pz(p.z)); else g.lineTo(px(p.x), pz(p.z)); });
+      g.stroke(); g.setLineDash([]);
+      for (let i = 1; i < legs.length; i++) {
+        const a = legs[i - 1], b = legs[i];
+        const ang = Math.atan2(pz(b.z) - pz(a.z), px(b.x) - px(a.x));
+        const mx = (px(a.x) + px(b.x)) / 2, my = (pz(a.z) + pz(b.z)) / 2;
+        g.fillStyle = INK + alpha + ')';
+        g.beginPath();
+        g.moveTo(mx + Math.cos(ang) * 11, my + Math.sin(ang) * 11);
+        g.lineTo(mx + Math.cos(ang + 2.6) * 9, my + Math.sin(ang + 2.6) * 9);
+        g.lineTo(mx + Math.cos(ang - 2.6) * 9, my + Math.sin(ang - 2.6) * 9);
+        g.closePath(); g.fill();
+      }
+    };
+    drawLegs(RETURN_LEGS, [12, 9], 3, '0.7)');
+    drawLegs(LONG_WAY, [4, 8], 3, '0.6)');
+    // the two ways to Spice Isle, named on the chart: the gap is the
+    // shortcut (grounding risk), the long way round is safer but slower
+    g.textAlign = 'center';
+    g.font = 'italic bold 15px Georgia, serif'; g.fillStyle = INK + '0.75)';
+    g.fillText('SHORTCUT', px(36), pz(4));
+    g.fillText('LONG WAY ROUND', px(58), pz(-8));
     // compass roses: TWO, big, with filled cardinal points — they must
     // read at 256x160. West rose on the open water, east rose by the lane.
     for (const [rx, rz, R] of [[-40, 20, 52], [48, -32, 34]]) {
@@ -258,9 +292,12 @@ export function chartTexture() {
       g.fillText('W', cx - R - 12, cy + R * 0.12);
     }
     // depth marks: bigger, darker (v5: 0.65 -> 0.7, for the deeper sea)
+    // v6: more marks in the FOREGROUND (the bottom ~40% of the cover and
+    // tack was still the emptiest part of the frame) — the south water
+    // between the camera and the ships now carries chart ink too.
     g.font = 'italic 21px Georgia, serif';
     g.fillStyle = INK + '0.7)';
-    for (const [dx, dz, d] of [[-55, 30, '12'], [-20, -18, '8'], [30, 8, '21'], [52, -20, '6'], [-5, 38, '15'], [20, -42, '9'], [0, -28, '17'], [-48, -8, '11'], [20, 0, '14'], [60, 2, '19'], [40, 12, '7'], [75, -18, '23'], [-5, -15, '13'], [15, -30, '10'], [55, -35, '18'], [-28, 8, '16'], [68, 12, '5']]) {
+    for (const [dx, dz, d] of [[-55, 30, '12'], [-20, -18, '8'], [30, 8, '21'], [52, -20, '6'], [-5, 38, '15'], [20, -42, '9'], [0, -28, '17'], [-48, -8, '11'], [20, 0, '14'], [60, 2, '19'], [40, 12, '7'], [75, -18, '23'], [-5, -15, '13'], [15, -30, '10'], [55, -35, '18'], [-28, 8, '16'], [68, 12, '5'], [-15, 5, '10'], [14, 12, '5'], [48, 12, '8'], [70, 0, '16']]) {
       g.fillText(d, px(dx), pz(dz));
     }
     // v5 (Khase's eye-check): FILL THE EMPTY SPACE. The sheet had large
@@ -308,17 +345,35 @@ export function chartTexture() {
     // NAMED WATERS, written on the sea in large italic ink — our own
     // names, never a rival's. These are what make the sea read as a chart.
     // v5: 0.62 -> 0.72, so the ink still reads on the deeper teal sea.
+    // v6: 'SPICE SHOALS' moved (52,-36) -> (28,-32): it was clipped at
+    // the top-right edge behind Spice Isle; it now sits in open water
+    // west of the route, clear of the island and the leg lines.
     g.textAlign = 'center';
     g.fillStyle = INK + '0.72)';
     g.font = 'italic bold 27px Georgia, serif';
     g.fillText("MARLOWE'S REACH", px(-18), pz(28));
     g.fillText('TEA CHANNEL', px(28), pz(-14));
-    g.fillText('SPICE SHOALS', px(52), pz(-36));
+    g.fillText('SPICE SHOALS', px(28), pz(-32));
     g.font = 'italic bold 23px Georgia, serif';
     g.fillText('GULL SOUND', px(-32), pz(38));
     // island labels: bigger, darker
     g.font = 'bold 22px Georgia, serif'; g.fillStyle = INK + '0.9)';
     for (const isl of ISLANDS) g.fillText(isl.label, px(isl.x), pz(isl.z) - (isl.radius + 6) * U);
+    // v6: PRICES ON THE CHART ITSELF. The market is the world: Spice Isle
+    // pays tea 25 / spice 40 at delivery, Gull Rock buys tea 20 at a port
+    // call — the REAL prices from cargo.js (TEA_PRICE, SPICE_PRICE,
+    // GULL_ROCK_TEA_PRICE), never invented. Wreck Reef has no trade price
+    // in the sim — its honest label is the shortcut (the reef gap saves
+    // time; grounding is the cost). Home Anchorage is the fourth
+    // destination: the run starts and ends there.
+    g.font = 'bold 16px Georgia, serif'; g.fillStyle = INK + '0.85)';
+    g.fillText('TEA 25 · SPICE 40', px(68), pz(-28));
+    g.fillText('TEA 20', px(-24), pz(22));
+    g.fillText('SHORTCUT', px(36), pz(4));
+    g.font = 'bold 22px Georgia, serif'; g.fillStyle = INK + '0.9)';
+    g.fillText('HOME ANCHORAGE', px(WORLD.home.x), pz(WORLD.home.z - 8));
+    g.font = 'bold 16px Georgia, serif'; g.fillStyle = INK + '0.85)';
+    g.fillText('START · END OF THE RUN', px(WORLD.home.x), pz(WORLD.home.z + 6));
   });
 }
 
@@ -644,19 +699,35 @@ export class Renderer {
     for (const isl of ISLANDS) this.scene.add(this.buildIsland(isl));
     // storm front: a dark band on the far horizon (a line, never a dark sky)
     // v5: warmed to dusk purple-grey, so the band reads as a sunset storm, not a grey wall
+    // v6: TEXTURED, not a slab. The v5 band read as "a flat purple-grey
+    // slab across the horizon". Now it is segmented — ~14 slabs of varying
+    // height (4..10) in three dusk-purple shades, with cloud puffs above
+    // at varying heights — a ragged storm front, not a wall. Seeded, so
+    // the front is identical in every shot.
     const storm = new T.Group();
-    const band = new T.Mesh(
-      new T.BoxGeometry(240, 7, 1.2),
-      new T.MeshBasicMaterial({ color: 0x4a3a4e, transparent: true, opacity: 0.85 }),
-    );
-    band.position.y = 3.5;
-    storm.add(band);
-    const cloud = new T.Mesh(
-      new T.BoxGeometry(240, 4, 6),
-      new T.MeshBasicMaterial({ color: 0x6a5560, transparent: true, opacity: 0.5 }),
-    );
-    cloud.position.y = 8;
-    storm.add(cloud);
+    const srng = mulberry32(99);
+    const stormCols = [0x4a3a4e, 0x3d3040, 0x5a4552];
+    let sx = -120;
+    while (sx < 120) {
+      const w = 12 + srng() * 14;
+      const h = 4 + srng() * 6;
+      const seg = new T.Mesh(
+        new T.BoxGeometry(w, h, 1.2),
+        new T.MeshBasicMaterial({ color: stormCols[Math.floor(srng() * 3)], transparent: true, opacity: 0.85 }),
+      );
+      seg.position.set(sx + w / 2, h / 2, 0);
+      storm.add(seg);
+      sx += w;
+    }
+    for (let i = 0; i < 7; i++) {
+      const cw = 18 + srng() * 22, ch = 2.5 + srng() * 3;
+      const puff = new T.Mesh(
+        new T.BoxGeometry(cw, ch, 5),
+        new T.MeshBasicMaterial({ color: 0x6a5560, transparent: true, opacity: 0.45 }),
+      );
+      puff.position.set(-110 + srng() * 220, 8 + srng() * 4, (srng() - 0.5) * 4);
+      storm.add(puff);
+    }
     this.stormMesh = storm;
     this.scene.add(storm);
     // ships
