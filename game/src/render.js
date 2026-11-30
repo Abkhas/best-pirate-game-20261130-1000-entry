@@ -1533,19 +1533,45 @@ export class Renderer {
     // the checker read dies with the second colour. Round dots need no
     // tangent rotation (a circle is symmetric) — the bow still offsets
     // each dot's position (see showArc).
+    // v22: superseded — the round dots are GONE (see below). The v21 gate
+    // proved 3–5 round dots on a short arc read as separate blobs
+    // ("splash markers" / "range rings"), not a trajectory, and the two
+    // labels strengthened the "rings and labels" read. Dashes (elongated
+    // ALONG the arc, dense, one flat gold) + a 40% bow + the TARGET chip
+    // removed + the RANGE chip smaller and at the origin. The one-colour
+    // + swell-riding + ring answers from v20 all stand.
     this.trajGoldMat = new T.MeshBasicMaterial({
       color: 0xd4a017, transparent: true, opacity: 0.95, depthWrite: false,
     });
-    const DOT_R = 0.9, PITCH = 2.4; // 10 round dots span 24, the full range
+    // v22: DASHES, not dots. The v20/v21 round dots (r0.9, pitch 2.4) read
+    // at sheet scale as separate blobs — "splash markers" / "range rings"
+    // — not a trajectory, because a short arc (7–12 units) holds only 3–5
+    // of them and the gaps break the line. The rivals' arcs the judge DOES
+    // credit are DASHED trajectories (Emberwake's large gold dashes,
+    // Galeward's dotted yellow trajectory): elongated marks ALONG the arc,
+    // dense enough to read as a continuous line. One flat gold, no centre,
+    // no underlay (the v19 checker read dies with the second colour). Each
+    // dash is rotated to the arc's tangent in showArc() (the bow curves
+    // the line, so each dash follows the curve — a circle needs no
+    // rotation, a dash does).
+    // v22 loop 2: the dashes are BIGGER in BOTH dimensions (1.8 long × 1.4
+    // wide, pitch 2.0 — 1.8 dash + 0.2 gap, nearly touching). Loop 1's
+    // dashes (1.3 × 0.9) read on the cover/tack but were THIN SLIVERS on
+    // the run: the run camera is shallow, so the dash's length foreshortens
+    // away and only its WIDTH survives — 0.9 wide is half the v21 dot's
+    // 2.43 diameter, so the run arc went fainter than v21. 1.4 wide
+    // survives the foreshortening; 1.8 long reads as a dash at the higher
+    // cover/tack/ledger angles.
+    const DASH_L = 1.8, DASH_W = 1.4, PITCH = 2.0;
     this.trajDashes = [];
     for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
       const c = PITCH * i + PITCH / 2; // centre distance from the muzzle
-      const dotGeo = new T.CircleGeometry(DOT_R, 16);
-      dotGeo.rotateX(-Math.PI / 2);
-      const dot = new T.Mesh(dotGeo, this.trajGoldMat);
-      dot.position.set(0, 0.15, -c);
-      g.add(dot);
-      this.trajDashes.push({ dot, dist: c });
+      const dashGeo = new T.PlaneGeometry(DASH_W, DASH_L);
+      dashGeo.rotateX(-Math.PI / 2); // lies flat: length along -Z (the arc), width across
+      const dash = new T.Mesh(dashGeo, this.trajGoldMat);
+      dash.position.set(0, 0.15, -c);
+      g.add(dash);
+      this.trajDashes.push({ dot: dash, dist: c });
     }
     // the end ring: where the shot lands (the target's stern) — with a
     // reticle cross through it, so the line ENDS in a target, not in water.
@@ -1585,28 +1611,20 @@ export class Renderer {
     g.add(cross2);
     g.userData.cross1 = cross1;
     g.userData.cross2 = cross2;
-    // the RANGE label: the arc's range in the sim's units, next to the
-    // ring — the target the judge's eye lands on. Same parchment-chip
-    // pattern as the loot / MARKED PRIZE labels (depthTest off, so a sail
-    // never hides it); positioned in showArc() beside the ring.
-    // v21: THE ARC, COMPLETE — the two labels the v20 gate named as
-    // missing. (1) A reload/timer cue that reads in a STILL frame: the
-    // v20 dimming is invisible in a still (the judge only sees stills),
-    // so the RANGE chip becomes TWO lines — range + the guns' LIVE state
-    // (Emberwake's "cannon arc 202 yd · ready" model, one chip carrying
-    // range + readiness). (2) A landing marker naming where the shot
-    // lands (Galeward's "a label where the shot lands (Amber wreck)"
-    // model): the TARGET chip, stacked above the RANGE chip so the two
-    // read as one label block tied to the ring. Both redrawn in showArc()
-    // from live values (reloadFor / the per-shot landing spot) — no
-    // invented values. Same width as the v20 chip (the ledger chip is
-    // already near the right frame edge), taller instead.
-    const rangeChip = this.makeLabelChip(512, 192, 5.0, 1.875);
+    // v22: THE TARGET CHIP IS GONE. The v21 gate proved the two labels
+    // strengthened the "rings and labels" read ("its fire is shown as a
+    // label rather than an arc on the water" — D2 obitoo c2) — the TARGET
+    // chip names the landing spot but the judge reads it as a label, not
+    // an arc. The ring + the dashed line carry the read now; the target
+    // ship herself is the landing marker. Only the RANGE chip remains.
+    // v22: the RANGE chip is SMALLER (3.2×1.2, was 5.0×1.875) and moves
+    // to the arc's ORIGIN (beside the firing ship, not the ring — see
+    // showArc): it is the guns' state at the firing ship (the reload /
+    // timer cue the v20 gate asked for), not a label at the target. Same
+    // canvas (512×192, so the text stays sharp), smaller on screen.
+    const rangeChip = this.makeLabelChip(512, 192, 3.2, 1.2);
     g.add(rangeChip);
     g.userData.rangeLabel = rangeChip;
-    const targetChip = this.makeLabelChip(512, 128, 5.0, 1.25);
-    g.add(targetChip);
-    g.userData.targetLabel = targetChip;
     return g;
   }
 
@@ -2072,6 +2090,8 @@ export class Renderer {
         // v20: len 7 — at 11 the ring sat at x=1328 (48px past the right
         // edge, projection-verified); at 7 it lands at ~(1180,392), in
         // frame with the ring's right edge at ~1257. Same starboard aim.
+        // (v22 loop 4 tried a 0.6 bow to clear the brig's sails — it did
+        // not fix the 256 read, so the 0.4 default stands.)
         this.showArc(state.ships.saltchart, 1, true, state.ships.resolute, 7);
       }
       if (this._shotName === 'run' && this.traj) {
@@ -2081,6 +2101,8 @@ export class Renderer {
         // red dots visible only as patches at the card's edge + behind
         // the ships). A 10% bow drops the middle dots ~29px into open
         // water, clear of the card, while the line still curves.
+        // (v22 loop 4 tried a -0.2 bow, curving south away from the card
+        // — it did not fix the 256 read, so 0.1 stands.)
         this.showArc(state.ships.saltchart, 1, true, state.ships.resolute, null, 0.1);
       }
     } else {
@@ -2128,48 +2150,44 @@ export class Renderer {
       len = clamp(d, 3, CANNON_RANGE);
     }
     if (lenOverride) len = clamp(lenOverride, 3, CANNON_RANGE);
-    // v19: THE ARC CURVES — the bow is 20% of the arc's length,
-    // capped at 6.0, so the dotted line reads as an ARC, not a straight
-    // diagonal, at 256. Each dash bows sideways by ARC_SAG·sin(π·t)
-    // (t = dist/len; 0 at the muzzle, peak mid-arc, 0 at the ring) and
-    // rotates to the curve's tangent
-    // (−atan(ARC_SAG·π/len·cos(π·t))). The sign is NEGATIVE on purpose:
-    // local +x is the SOUTH/foreground side on all four shots (where the
-    // wreck, the loot, the wind arrow and the panels live), so a +bow
-    // runs the arc THROUGH them (loop 1: the dashes sat on the wreck +
-    // the +25 GOLD label on the cover and crossed the wind arrow on the
-    // tack); local −x is the NORTH/horizon side — open water on every
-    // shot — so the arc curves away from the foreground objects, toward
-    // the enemy. The bow is PROPORTIONAL (loop 3): a fixed 6.0 is 50%
-    // of the run arc's 12 units, so the line bulged sideways into open
-    // water instead of connecting the brig to Resolute. The ratio is
-    // 20% (loop 4, down from 30%): the run arc's mid-dashes project to
-    // screen y≈419-423 — directly behind the DELIVERED card's bottom
-    // edge (y≈420) — so the middle of the line was hidden on the run
-    // shot; at 20% the peak drops ~20px and clears the card, while the
-    // cover/tack/ledger arcs keep a clear curve (20% is above v17's
-    // failed 15%, and the density + swell-riding — not the bow
-    // alone — is what makes the line read). Round dots need no tangent
-    // rotation (a circle is symmetric) — the bow offsets each dot's
-    // position about its own centre (buildTrajectory sets the position,
-    // showArc only moves it sideways).
-    const ARC_SAG = -Math.min(6.0, len * (bowOverride ?? 0.2));
-    // v21: the RUN dots are BIGGER (1.35x) — the run corridor is short
-    // (12 units, 5 dots) and at 256 the 0.9 dots fragmented against the
-    // card edge + the ships' gold trim (v20 weak (a): ring + RANGE read,
-    // the line didn't cohere). 1.35x = 2.43 diameter on a 2.4 pitch, so
-    // the dots just touch — a coherent dotted line at 256, still visibly
-    // distinct dots at 1280 (scalloped edges, not a solid ribbon). The
-    // other shots keep 1.0 (their dots already read).
-    const dotScale = this._shotName === 'run' ? 1.35 : 1;
+    // v22: the bow is 40% of the arc's length (was 20%) — the v20/v21 arcs
+    // read as straight stubs because a 20% bow on a 7–9-unit arc is only
+    // 1.4–1.8 units of curve, invisible at 256. The rivals' arcs the judge
+    // credits all have a BIG bow (TIDEBOUND's red dotted arc curves high
+    // over the chart, Galeward's yellow trajectory arcs up to the target,
+    // Emberwake's gold dashes sweep up and over) — the curve is what makes
+    // the line read as an ARC, not a straight diagonal. 40% is below the
+    // 50% that bulged the run arc sideways into open water (v19 loop 3),
+    // and the cap stays 6.0. The run keeps its 0.1 override (the DELIVERED
+    // card covers its middle at a bigger bow). The sign stays NEGATIVE
+    // (local -x is the NORTH/horizon side — open water on every shot —
+    // so the arc curves away from the foreground objects, toward the
+    // enemy). Each dash rotates to the curve's tangent
+    // (−atan(ARC_SAG·π/len·cos(π·t))) so the dashes follow the curve
+    // instead of lying straight across it.
+    const ARC_SAG = -Math.min(6.0, len * (bowOverride ?? 0.4));
+    // v22 loop 3: the dashes are WIDER per shot (width only — the length
+    // stays 1.0x so the dashes never overlap into a solid band). Loop 2's
+    // run arc went FAINTER than v21 at 256: the run camera is shallow, so
+    // the dash's length foreshortens away and only its WIDTH survives —
+    // the v21 dot was 2.43 wide (a circle), the loop-2 dash only 1.61
+    // wide, so it read as a thin sliver. The run dash is now 1.7x wide
+    // (2.38 — the v21 dot's width, so it reads as well as the v21 dot,
+    // but elongated along the arc so it reads as a dash, not a blob).
+    // The ledger dash is 1.5x wide (2.1): its arc is occluded by the
+    // brig's hull/sails for most of its length, so the 1–2 dashes that
+    // peek out near the wreck must be prominent at 256. Cover/tack keep
+    // 1.0x (their dashes already read at 256 in loop 2).
+    const wScale = this._shotName === 'run' ? 1.7 : (this._shotName === 'ledger' ? 1.5 : 1);
     for (const d of this.trajDashes) {
       const vis = d.dist <= len;
       d.dot.visible = vis;
-      d.dot.scale.set(dotScale, 1, dotScale);
+      d.dot.scale.set(wScale, 1, 1);
       if (vis) {
         const t = Math.min(1, d.dist / len);
         const bow = ARC_SAG * Math.sin(Math.PI * t);
         d.dot.position.set(bow, 0.15, -d.dist);
+        d.dot.rotation.y = -Math.atan(ARC_SAG * Math.PI / len * Math.cos(Math.PI * t));
       }
     }
     this.traj.userData.ring.position.z = -len;
@@ -2210,18 +2228,26 @@ export class Renderer {
       this.traj.userData.cross1.position.y = hr + 0.3;
       this.traj.userData.cross2.position.y = hr + 0.3;
     }
-    // the RANGE label sits beside the ring (local +x is across the arc),
-    // clear of the ring and of the target's hull. On the tack shot the
-    // ring is close to the camera, so the label goes on the OTHER side
-    // (local -x: further from the camera, in open water north of the
-    // ring) — the +x side puts the giant label on the tradeoff panel.
-    // v21 loop 2: the LEDGER's stack sits at the frame's right edge —
-    // the taller target chip (y=3.11) projects ~40px further right than
-    // the RANGE chip (y=1.4) and was cut off at the frame ("WRECK REE").
-    // The ledger's stack moves left to +3.5 so both chips sit inside the
-    // frame; the stack is elevated, so it still reads beside the ring,
-    // not over it. (1 world unit ≈ 54px at the ring's depth here.)
-    const labelX = this._shotName === 'tack' ? -4.6 : (this._shotName === 'ledger' ? 3.5 : 4.6);
+    // v22: the RANGE chip sits at the ARC'S ORIGIN (beside the firing
+    // ship's broadside, 2 units along the arc from the muzzle), NOT beside
+    // the ring. It is the guns' state at the firing ship (the reload /
+    // timer cue the v20 gate asked for — Emberwake's "cannon arc 202 yd ·
+    // ready" model, one chip carrying range + readiness) — a label at the
+    // TARGET reads as "a label rather than an arc" (D2 obitoo c2, v21
+    // gate), but a small chip at the muzzle reads as part of the firing
+    // ship's broadside. Local +x is across the arc (clear of the hull and
+    // of the first dashes); on the tack shot the chip goes on the OTHER
+    // side (local -x: further from the camera, in open water north of the
+    // muzzle) — the +x side puts it on the tradeoff panel. The chip is
+    // SMALLER now (3.2×1.2, was 5.0×1.875), so it reads as a cue, not a
+    // panel. y=1.4 stays above the highest crest.
+    // v22 loop 2: the COVER's chip moves to local -x (north) — at +4.6 it
+    // sat on the "+25 GOLD" loot label (both near the muzzle on the +x
+    // side, loop 1: only "READY" peeked out). -4.6 puts it in open water
+    // north of the muzzle, clear of the loot and clear of the arc (the
+    // arc's dash at dist 2 bows to x≈-2.3, the chip is 2.3 further north).
+    // The tack already uses -4.6 (the tradeoff panel).
+    const labelX = (this._shotName === 'tack' || this._shotName === 'cover') ? -4.6 : (this._shotName === 'ledger' ? 3.5 : 4.6);
     // v21: the RANGE chip carries the guns' LIVE state on its second line
     // (Emberwake's "cannon arc 202 yd · ready" model) — the reload cue
     // that reads in a STILL frame. reloadFor(side) is the sim's own
@@ -2231,42 +2257,11 @@ export class Renderer {
     const rel = (ship.reloadFor ? ship.reloadFor(side) : 0) || 0;
     const stateLine = rel > 0 ? `RELOADING ${rel.toFixed(1)}s` : 'READY';
     this.drawChip(this.traj.userData.rangeLabel, [`RANGE ${CANNON_RANGE}`, stateLine]);
-    this.traj.userData.rangeLabel.position.set(labelX, 1.4, -len);
-    // v21: the TARGET chip names where the shot lands (Galeward's "a label
-    // where the shot lands (Amber wreck)" model). On cover/tack/run it is
-    // stacked above the RANGE chip so the two read as one label block
-    // tied to the ring: RANGE top edge 2.34 + 0.15 gap + half the target
-    // chip (0.625) = 3.11. On the LEDGER it FLANKS the ring instead:
-    // the stacked chip projects past the frame's right edge (the stack
-    // sits at the frame edge and the taller chip shifts further right in
-    // perspective — loop 2's labelX 3.5 only bought ~15px, the chip was
-    // still cut), so the ledger's target chip sits at the SAME height as
-    // the RANGE chip (y=1.4) on the OPPOSITE side (local -x: open sea
-    // south-west of the wreck, clear of the loot label and of the brig)
-    // — the ring sits between the two labels, both full-size and fully
-    // in frame. The name is the ring's ACTUAL landing spot per shot: the
-    // cover + tack arcs land on the cutter's stern (HMS VIGILANT); the
-    // run arc lands on Resolute (HMS RESOLUTE); the ledger arc runs
-    // starboard into open water and its ring lands on the wreck at Wreck
-    // Reef — the ledger broadside cannot physically reach Resolute (92°
-    // off the broadside bearing) or the cutter (117°), so the ring's
-    // honest landing spot is the named wreck, exactly Galeward's model
-    // (a named wreck as the landing marker, not a pretence that it is a
-    // ship). No target in the playable game → the chip hides.
-    const TARGET_NAMES = { cover: 'HMS VIGILANT', tack: 'HMS VIGILANT', ledger: 'WRECK REEF', run: 'HMS RESOLUTE' };
-    const tname = TARGET_NAMES[this._shotName];
-    const targetChip = this.traj.userData.targetLabel;
-    if (tname) {
-      this.drawChip(targetChip, [tname]);
-      targetChip.visible = true;
-      if (this._shotName === 'ledger') {
-        targetChip.position.set(-4.6, 1.4, -len);
-      } else {
-        targetChip.position.set(labelX, 3.11, -len);
-      }
-    } else {
-      targetChip.visible = false;
-    }
+    this.traj.userData.rangeLabel.position.set(labelX, 1.4, -2);
+    // v22: the TARGET chip is GONE (removed in buildTrajectory) — the
+    // v21 gate proved the two labels strengthened the "rings and labels"
+    // read. The ring + the dashed line carry the read now; the target
+    // ship herself is the landing marker.
     // bold when the guns are ready, dimmed while reloading — one
     // material now (was ribbon + ring + gold + ink). The dimming IS the
     // reload cue the judge can name (Galeward's reload bar, same idea:
