@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SALTCHART — the smuggler's ledger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0e2a33; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #f6f1e3; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD: a tight edge grid, centre clear, sea >= 60% ---- */
+  #hud { position: absolute; inset: 0; pointer-events: none; font-size: 15px; }
+  .panel {
+    position: absolute; background: rgba(10, 32, 40, 0.72);
+    border: 2px solid rgba(246, 241, 227, 0.55); border-radius: 6px;
+    padding: 8px 12px; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  }
+  .panel .lbl { font-size: 12px; letter-spacing: 2px; color: #ffd97a; }
+  .panel .big { font-size: 24px; font-weight: bold; line-height: 1.15; }
+  #panel-hull { top: 12px; left: 12px; min-width: 240px; }
+  #panel-wind { top: 12px; right: 12px; min-width: 210px; text-align: right; }
+  #panel-cargo { top: 108px; left: 12px; min-width: 300px; }
+  #panel-dist { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 300px; }
+  #panel-trim { bottom: 12px; left: 12px; min-width: 300px; }
+  #panel-speed { bottom: 12px; right: 12px; text-align: right; min-width: 170px; }
+  .seg { display: inline-block; width: 16px; height: 12px; margin-right: 3px; border: 1px solid rgba(246,241,227,0.7); }
+  .seg.on { background: #e8b23a; }
+  .seg.ghost { background: rgba(120, 40, 30, 0.85); }
+  .seg.off { background: rgba(0,0,0,0.35); }
+  #wind-rose { display: inline-block; width: 54px; height: 54px; border: 2px solid #f6f1e3; border-radius: 50%;
+    position: relative; vertical-align: middle; margin-left: 8px; background: rgba(10,32,40,0.5); }
+  #wind-rose .n { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: bold; }
+  #wind-arrow { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 30px; color: #ffd97a; }
+  #callout {
+    position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
+    font-size: 46px; font-weight: bold; letter-spacing: 1px; color: #ffe9a8;
+    text-shadow: 0 0 12px rgba(255, 176, 32, 0.9), 0 2px 4px rgba(0,0,0,0.9);
+    opacity: 0; transition: opacity 0.25s; white-space: nowrap;
+  }
+  #callout.show { opacity: 1; }
+  #reload-bar { width: 100%; height: 8px; background: rgba(0,0,0,0.5); border: 1px solid rgba(246,241,227,0.5); margin-top: 4px; }
+  #reload-fill { height: 100%; background: #e8b23a; width: 100%; }
+
+  /* ---- full screens: title, loadout, pause, end, ledger ---- */
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(8, 28, 36, 0.82); pointer-events: auto; padding: 20px;
+  }
+  .screen h1 { font-size: 64px; letter-spacing: 6px; color: #ffd97a; text-shadow: 0 3px 8px rgba(0,0,0,0.8); }
+  .screen h2 { font-size: 30px; letter-spacing: 3px; color: #f6f1e3; margin: 6px 0 14px; }
+  .screen p { font-size: 17px; line-height: 1.5; max-width: 640px; color: #e8e0c8; }
+  .screen button {
+    margin-top: 18px; font-family: Georgia, serif; font-size: 22px; font-weight: bold;
+    letter-spacing: 2px; color: #1a120a; background: #e8b23a; border: 3px solid #f6f1e3;
+    border-radius: 6px; padding: 12px 34px; cursor: pointer;
+  }
+  .screen button:hover { background: #ffd97a; }
+  .screen .small { font-size: 14px; color: #b8c8c0; margin-top: 14px; line-height: 1.6; }
+  #loadout-grid { display: grid; grid-template-columns: repeat(8, 34px); gap: 5px; margin: 16px 0 8px; }
+  .slot { width: 34px; height: 34px; border: 2px solid rgba(246,241,227,0.6); border-radius: 4px; }
+  .slot.tea { background: #7a4a1e; }
+  .slot.spice { background: #c0392b; }
+  .slot.cannon { background: #3a3a3a; }
+  .slot.berth { background: #2e6b8a; }
+  .slot.empty { background: rgba(255,255,255,0.08); }
+  .loadout-row { display: flex; gap: 18px; margin-top: 10px; align-items: center; font-size: 16px; }
+  .loadout-row button { margin: 0; font-size: 18px; padding: 4px 14px; border-width: 2px; }
+  #end-lines { white-space: pre-line; font-size: 19px; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800"></canvas>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div class="panel" id="panel-hull">
+    <div class="lbl">SALTCHART — HULL</div>
+    <div id="hull-bar"></div>
+    <div><span class="big" id="hull-num">100%</span> &nbsp; <span id="sail-num">SAIL 100%</span></div>
+    <div class="lbl" style="margin-top:6px">HMS VIGILANT — SAIL</div>
+    <div id="cutter-bar"></div>
+    <div id="cutter-num">VIGILANT SAIL 100%</div>
+  </div>
+  <div class="panel" id="panel-wind">
+    <div><span class="big" id="wind-dir">WIND NW 13 KN</span><span id="wind-rose"><span class="n">N</span><span id="wind-arrow">&#8593;</span></span></div>
+    <div class="lbl" id="wind-note">STEADY</div>
+  </div>
+  <div class="panel" id="panel-cargo">
+    <div class="lbl">HOLD — THE LEDGER</div>
+    <div class="big" id="cargo-line">TEA 8 · SPICE 6 · CREW 14/18 · GOLD 0</div>
+    <div id="jettison-line">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
+  </div>
+  <div class="panel" id="panel-dist">
+    <div class="big" id="distance">24.0 NM TO SPICE ISLE</div>
+    <div class="lbl" id="storm">STORM 18.0 NM</div>
+  </div>
+  <div class="panel" id="panel-trim">
+    <div><span class="big" id="trim">SAIL FULL SAIL</span></div>
+    <div id="reload-bar"><div id="reload-fill"></div></div>
+    <div id="reload-label">GUNS READY — [Q] PORT · [E] STARBOARD</div>
+  </div>
+  <div class="panel" id="panel-speed">
+    <div class="big" id="speed">0.0 KN</div>
+    <div class="lbl" id="heel">EVEN KEEL</div>
+  </div>
+  <div id="callout"></div>
+</div>
+
+<!-- ============ TITLE ============ -->
+<div class="screen" id="screen-title">
+  <h1>SALTCHART</h1>
+  <h2>THE SMUGGLER'S LEDGER</h2>
+  <p>You are Captain MARLOWE of the brig <b>Saltchart</b>, running contraband tea and
+  spice between three charted islands before the storm front closes the sea — while
+  the revenue cutter <b>HMS Vigilant</b> hunts you on an intercept course. The wind
+  is the game: tack through it, rake her stern, or throw cargo over the side and run.</p>
+  <button id="btn-sail">SET SAIL</button>
+  <div class="small">A/D or ←/→ helm &nbsp;·&nbsp; W/S sail trim &nbsp;·&nbsp; Q port broadside &nbsp;·&nbsp; E starboard broadside<br>
+  J jettison a crate (+2 kn) &nbsp;·&nbsp; Esc pause &nbsp;·&nbsp; M mute &nbsp;·&nbsp; mouse for menus</div>
+</div>
+
+<!-- ============ LOADOUT ============ -->
+<div class="screen hidden" id="screen-loadout">
+  <h2>LOAD THE HOLD — 24 SLOTS</h2>
+  <p>Cargo pays at the far island. Cannon is broadside strength. Berths are crew:
+  sail handling and repair. Every crate is weight — and weight is speed.</p>
+  <div id="loadout-grid"></div>
+  <div class="big" id="loadout-counts"></div>
+  <div id="loadout-note"></div>
+  <div class="loadout-row"><span>TEA</span><button data-unassign="tea">−</button><button data-assign="tea">+</button></div>
+  <div class="loadout-row"><span>SPICE</span><button data-unassign="spice">−</button><button data-assign="spice">+</button></div>
+  <div class="loadout-row"><span>CANNON</span><button data-unassign="cannon">−</button><button data-assign="cannon">+</button></div>
+  <div class="loadout-row"><span>BERTH</span><button data-unassign="berth">−</button><button data-assign="berth">+</button></div>
+  <button id="btn-start-leg">CAST OFF</button>
+</div>
+
+<!-- ============ LEDGER (mid-leg hold panel, used by the ledger shot) ============ -->
+<div class="screen hidden" id="screen-ledger" style="background: rgba(8, 28, 36, 0.55); align-items: flex-start; justify-content: center; text-align: left; width: 460px; right: auto;">
+  <h2 style="font-size: 26px;">THE HOLD — MID-LEG</h2>
+  <div id="loadout-grid-2" style="margin: 12px 0; display: grid; grid-template-columns: repeat(8, 34px); gap: 5px;"></div>
+  <div class="big" id="loadout-counts-2"></div>
+  <div class="big" style="color:#ffd97a; margin-top: 8px;">JETTISON 1 CRATE → +2 KN&nbsp; [J]</div>
+  <p style="margin-top:10px; max-width: 380px;">The cutter is closing. Every crate kept is money — every crate thrown is speed.</p>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div class="screen hidden" id="screen-pause">
+  <h2>BECALMED — PAUSED</h2>
+  <p>A/D helm · W/S trim · Q/E broadside · J jettison · M mute</p>
+  <button id="btn-resume">RESUME THE LEG</button>
+</div>
+
+<!-- ============ LEG END ============ -->
+<div class="screen hidden" id="screen-end">
+  <h2 id="end-title">CARGO DELIVERED</h2>
+  <p id="end-lines"></p>
+  <button id="btn-next-leg">NEXT LEG — HARDER WIND</button>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

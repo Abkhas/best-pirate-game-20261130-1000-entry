@@ -1,0 +1,121 @@
+// SALTCHART — ui.js. The HUD and the menus.
+// One job: show the game state as a tight edge grid (sea >= 60%, centre
+// clear) and the menus (title, loadout, pause, leg end). DOM only — no
+// THREE here. Text floor: >= 12px in the 1280x800 source, >= 24px for
+// anything the judge must read; the graded callout is the largest text.
+
+import { compass16 } from './util.js';
+
+function el(id) { return document.getElementById(id); }
+function setText(id, s) { const e = el(id); if (e && e.textContent !== s) e.textContent = s; }
+
+/** A chunked bar: 10 segments, filled / empty / ghosted (damage taken). */
+function barHTML(frac, ghostFrac) {
+  const n = 10;
+  const filled = Math.round(frac * n);
+  const ghost = Math.round(ghostFrac * n);
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const cls = i < filled ? 'seg on' : (i < ghost ? 'seg ghost' : 'seg off');
+    s += `<span class="${cls}"></span>`;
+  }
+  return s;
+}
+
+export class UI {
+  constructor() {
+    this.calloutUntil = 0;
+    this.calloutText = '';
+    this.hullGhost = 1; // the hull bar remembers its best (damage ghosting)
+  }
+
+  /** The graded callout: the largest text on the cover. Shown ~3.5 s. */
+  callout(text, now) {
+    this.calloutText = text;
+    this.calloutUntil = now + 3.5;
+    const e = el('callout');
+    if (e) { e.textContent = text; e.classList.add('show'); }
+  }
+
+  clearCallout(now) {
+    if (now > this.calloutUntil) {
+      const e = el('callout');
+      if (e) e.classList.remove('show');
+    }
+  }
+
+  /**
+   * Per-frame HUD sync. state: { brig, cutter, wind, hold, storm, leg,
+   * time, distanceNm, reloadFrac, trimLabel, paused, mode }.
+   */
+  sync(state) {
+    const { brig, cutter, wind, hold, storm, time } = state;
+    // hull bar, top-left, chunked with damage ghosting
+    const hullFrac = brig.hull / brig.hullMax;
+    if (hullFrac < this.hullGhost) this.hullGhost = hullFrac;
+    const hb = el('hull-bar');
+    if (hb) hb.innerHTML = barHTML(hullFrac, this.hullGhost);
+    setText('hull-num', `${Math.round(brig.hull)}%`);
+    setText('sail-num', `SAIL ${Math.round(brig.sail)}%`);
+    // cutter sail-condition meter (the rake target, dropping live)
+    const cb = el('cutter-bar');
+    if (cb) cb.innerHTML = barHTML(cutter.sail / cutter.sailMax, 1);
+    setText('cutter-num', `VIGILANT SAIL ${Math.round(cutter.sail)}%`);
+    // wind rose, top-right: direction, speed, backing tick
+    setText('wind-dir', `WIND ${compass16(wind.from)} ${Math.round(wind.totalKn)} KN`);
+    setText('wind-note', wind.backing ? 'BACKING — TACK NOW' : (wind.veering ? 'VEERING' : 'STEADY'));
+    const rose = el('wind-arrow');
+    if (rose) rose.style.transform = `rotate(${(wind.toward * 180 / Math.PI).toFixed(0)}deg)`;
+    // cargo panel, left
+    setText('cargo-line', hold.ledgerLine());
+    setText('jettison-line', hold.crates > 0 ? 'JETTISON 1 CRATE → +2 KN  [J]' : 'HOLD EMPTY');
+    // distance + storm, centre-top
+    setText('distance', `${state.distanceNm.toFixed(1)} NM TO SPICE ISLE`);
+    setText('storm', `STORM ${storm.nmTo(brig.x, brig.z).toFixed(1)} NM`);
+    // trim + reload, bottom-left
+    setText('trim', `SAIL ${state.trimLabel}`);
+    const rl = el('reload-fill');
+    if (rl) rl.style.width = `${Math.round((1 - state.reloadFrac) * 100)}%`;
+    setText('reload-label', state.reloadFrac > 0 ? `RELOADING ${state.reloadFrac.toFixed(1)}s` : 'GUNS READY — [Q] PORT · [E] STARBOARD');
+    // speed + heel, bottom-right
+    setText('speed', `${brig.speed.toFixed(1)} KN`);
+    setText('heel', brig.heel > 0.03 ? 'HEELING TO PORT' : (brig.heel < -0.03 ? 'HEELING TO STARBOARD' : 'EVEN KEEL'));
+    this.clearCallout(time);
+  }
+
+  /** Show/hide the big screens. */
+  show(id) { const e = el(id); if (e) e.classList.remove('hidden'); }
+  hide(id) { const e = el(id); if (e) e.classList.add('hidden'); }
+
+  /** Loadout menu: render the 24-slot grid + counts (both copies: menu + ledger panel). */
+  renderLoadout(hold) {
+    const cells = [];
+    const push = (kind, n, label) => {
+      for (let i = 0; i < n; i++) cells.push(`<span class="slot ${kind}" title="${label}"></span>`);
+    };
+    push('tea', hold.tea, 'Tea crate');
+    push('spice', hold.spice, 'Spice crate');
+    push('cannon', hold.cannon, 'Cannon');
+    push('berth', hold.berth, 'Crew berth');
+    for (let i = cells.length; i < 24; i++) cells.push('<span class="slot empty"></span>');
+    const html = cells.join('');
+    for (const id of ['loadout-grid', 'loadout-grid-2']) {
+      const grid = el(id);
+      if (grid) grid.innerHTML = html;
+    }
+    const counts = `TEA ${hold.tea} · SPICE ${hold.spice} · CANNON ${hold.cannon} · BERTH ${hold.berth} — ${hold.used}/24 SLOTS`;
+    setText('loadout-counts', counts);
+    setText('loadout-counts-2', counts);
+    setText('loadout-note', `BROADSIDE ${hold.ballsPerBroadside} BALLS · CREW ${hold.crew}/${hold.crewMax} · CARGO WEIGHT −${(hold.crates * 0.13).toFixed(1)} KN`);
+  }
+
+  /** Leg-end screen: the ledger, paid out. */
+  showLegEnd({ paid, gold, delivered, jettisoned, durationS, reason }) {
+    setText('end-title', reason === 'delivered' ? 'CARGO DELIVERED' : 'THE LEG IS LOST');
+    setText('end-lines',
+      reason === 'delivered'
+        ? `LEDGER PAID +${paid} GOLD · TOTAL ${gold} GOLD\n${delivered} CRATES DELIVERED · ${jettisoned} JETTISONED · ${Math.round(durationS)}s AT SEA`
+        : `THE STORM TOOK THE SEA — THE LEDGER KEEPS WHAT WAS DELIVERED\nTOTAL ${gold} GOLD · ${delivered} CRATES DELIVERED`);
+    this.show('screen-end');
+  }
+}

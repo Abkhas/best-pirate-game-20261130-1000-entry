@@ -1,0 +1,288 @@
+{
+  "seed": 7,
+  "leg": 1,
+  "result": "delivered",
+  "duration_s": 53.7,
+  "steps": 1610,
+  "trace": [
+    {
+      "t": 5,
+      "x": -56.1,
+      "z": 40,
+      "hdg": 1.42,
+      "spd": 4.5,
+      "wp": 1,
+      "sail": 100,
+      "hull": 100
+    },
+    {
+      "t": 10,
+      "x": -37.6,
+      "z": 39.7,
+      "hdg": 1.6,
+      "spd": 9,
+      "wp": 1,
+      "sail": 100,
+      "hull": 98
+    },
+    {
+      "t": 15,
+      "x": -18.9,
+      "z": 24.7,
+      "hdg": 0.65,
+      "spd": 8.2,
+      "wp": 2,
+      "sail": 96,
+      "hull": 100
+    },
+    {
+      "t": 20,
+      "x": -1.5,
+      "z": 8.4,
+      "hdg": 1.17,
+      "spd": 10.2,
+      "wp": 3,
+      "sail": 98,
+      "hull": 100
+    },
+    {
+      "t": 25,
+      "x": 21.3,
+      "z": -3.5,
+      "hdg": 0.33,
+      "spd": 7.9,
+      "wp": 3,
+      "sail": 99,
+      "hull": 90
+    },
+    {
+      "t": 30,
+      "x": 15.4,
+      "z": -20.7,
+      "hdg": -0.51,
+      "spd": 6.6,
+      "wp": 3,
+      "sail": 100,
+      "hull": 94
+    },
+    {
+      "t": 35,
+      "x": 19.4,
+      "z": -36,
+      "hdg": 1.62,
+      "spd": 9.5,
+      "wp": 3,
+      "sail": 100,
+      "hull": 98
+    },
+    {
+      "t": 40,
+      "x": 30.6,
+      "z": -12.7,
+      "hdg": 2.97,
+      "spd": 10.1,
+      "wp": 3,
+      "sail": 100,
+      "hull": 98
+    },
+    {
+      "t": 45,
+      "x": 45.7,
+      "z": -12.4,
+      "hdg": 0.13,
+      "spd": 7.5,
+      "wp": 4,
+      "sail": 100,
+      "hull": 100
+    },
+    {
+      "t": 50,
+      "x": 43,
+      "z": -31.2,
+      "hdg": -0.07,
+      "spd": 7,
+      "wp": 5,
+      "sail": 88,
+      "hull": 100
+    }
+  ],
+  "brig": {
+    "hull": 100,
+    "sail": 89,
+    "x": 55,
+    "z": -40.6
+  },
+  "cutter": {
+    "hull": 84,
+    "sail": 28
+  },
+  "hold": {
+    "tea": 0,
+    "spice": 0,
+    "gold": 390,
+    "delivered": 12,
+    "jettisoned": 2
+  },
+  "events": [
+    {
+      "t": 7.43,
+      "type": "cutter-fire",
+      "side": "starboard",
+      "balls": 2
+    },
+    {
+      "t": 7.57,
+      "type": "fire",
+      "side": "port",
+      "balls": 8,
+      "raking": false
+    },
+    {
+      "t": 7.9,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 116
+    },
+    {
+      "t": 10.37,
+      "type": "waypoint",
+      "idx": 2
+    },
+    {
+      "t": 11.6,
+      "type": "fire",
+      "side": "starboard",
+      "balls": 8,
+      "raking": false
+    },
+    {
+      "t": 11.63,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 112
+    },
+    {
+      "t": 11.67,
+      "type": "broadside-hits",
+      "n": 3,
+      "cutterHull": 100
+    },
+    {
+      "t": 12.97,
+      "type": "cutter-fire",
+      "side": "port",
+      "balls": 3
+    },
+    {
+      "t": 17.77,
+      "type": "waypoint",
+      "idx": 3
+    },
+    {
+      "t": 22.57,
+      "type": "fire",
+      "side": "starboard",
+      "balls": 8,
+      "raking": false
+    },
+    {
+      "t": 22.57,
+      "type": "cutter-fire",
+      "side": "port",
+      "balls": 3
+    },
+    {
+      "t": 22.57,
+      "type": "rake",
+      "n": 8,
+      "cutterSail": 28
+    },
+    {
+      "t": 22.57,
+      "type": "broadside-hits",
+      "n": 8,
+      "cutterHull": 100
+    },
+    {
+      "t": 25.9,
+      "type": "jettison",
+      "kind": "tea",
+      "cratesLeft": 13
+    },
+    {
+      "t": 36.5,
+      "type": "fire",
+      "side": "starboard",
+      "balls": 8,
+      "raking": false
+    },
+    {
+      "t": 36.83,
+      "type": "broadside-hits",
+      "n": 2,
+      "cutterHull": 92
+    },
+    {
+      "t": 37.97,
+      "type": "cutter-fire",
+      "side": "starboard",
+      "balls": 3
+    },
+    {
+      "t": 40.53,
+      "type": "waypoint",
+      "idx": 4
+    },
+    {
+      "t": 45,
+      "type": "fire",
+      "side": "port",
+      "balls": 8,
+      "raking": false
+    },
+    {
+      "t": 45.33,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 88
+    },
+    {
+      "t": 48.07,
+      "type": "cutter-fire",
+      "side": "port",
+      "balls": 3
+    },
+    {
+      "t": 48.47,
+      "type": "jettison",
+      "kind": "tea",
+      "cratesLeft": 12
+    },
+    {
+      "t": 49.1,
+      "type": "waypoint",
+      "idx": 5
+    },
+    {
+      "t": 50,
+      "type": "fire",
+      "side": "starboard",
+      "balls": 8,
+      "raking": false
+    },
+    {
+      "t": 50.13,
+      "type": "broadside-hits",
+      "n": 1,
+      "cutterHull": 84
+    },
+    {
+      "t": 53.67,
+      "type": "delivered",
+      "paid": 390,
+      "gold": 390,
+      "duration": 53.7
+    }
+  ],
+  "eventCount": 26
+}

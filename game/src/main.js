@@ -1,0 +1,543 @@
+// SALTCHART — main.js. The game loop, the leg flow, the capture hooks.
+// One job: own the state (ships, wind, storm, hold, batteries), step the
+// sim at a fixed dt, drive the renderer + HUD + sound, and stage the four
+// screenshots + the seeded record run. The sim is pure logic; this file is
+// the only place the sim meets the screen.
+//
+// Leg flow: title -> loadout (24 slots) -> leg (sail, fight, jettison) ->
+// leg end (delivered / storm / sunk) -> next leg (harder wind, closer
+// cutter, tighter storm). Capture: ?shot=cover|tack|ledger|run stages one
+// frozen moment and sets window.__shotReady; ?record=1 runs the seeded
+// captain's leg headless and sets window.__record / window.__recordDone.
+
+import { Ship, TRIM } from './ships.js';
+import { Wind, Swell } from './sea.js';
+import { Battery, arcFor, CANNON_RANGE } from './cannons.js';
+import { Hold, JETTISON_BURST_S } from './cargo.js';
+import { cutterBrain, captainBrain } from './ai.js';
+import { StormFront, WORLD, ROUTE, agroundAt, inAnchorage, nmBetween } from './world.js';
+import { Renderer } from './render.js';
+import { UI } from './ui.js';
+import { Sound } from './sound.js';
+import { Input } from './input.js';
+import { mulberry32, clamp, dist2d, compass16 } from './util.js';
+
+const params = new URLSearchParams(location.search);
+const SEED = parseInt(params.get('seed') || '7', 10);
+const SHOT = params.get('shot') || null;
+const RECORD = params.get('record') === '1';
+const MUTE = params.get('mute') === '1';
+
+export function makeState(seed, legNo) {
+  const rng = mulberry32(seed + legNo * 7919);
+  const wind = new Wind(5.50, 13); // from the NW, 13 kn
+  wind.setTurn(-0.0011 - rng() * 0.0006); // slowly backing
+  const state = {
+    seed, legNo, rng,
+    time: 0, mode: 'leg',
+    ships: {
+      saltchart: new Ship('saltchart', WORLD.home.x, WORLD.home.z, 0.9),
+      vigilant: new Ship('vigilant', WORLD.home.x + 14, WORLD.home.z - 22, 1.4),
+    },
+    wind, swell: new Swell(),
+    storm: new StormFront(),
+    battery: new Battery(), // the brig's guns
+    cutterBattery: new Battery(), // Vigilant's guns
+    hold: new Hold(8, 6, 6, 4),
+    events: [],
+    waypoint: { ...ROUTE[1] },
+    waypointIdx: 1,
+    captainCtx: {}, // persistent: the captain's tack hysteresis lives here
+    delivered: false, lost: false, lostReason: '',
+    gullsAt: 8 + rng() * 20,
+    creakAt: 5 + rng() * 10,
+    rumbleAt: 0,
+  };
+  state.hold.applyTo(state.ships.saltchart);
+  state.ships.vigilant.loadFactor = 1.0;
+  state.ships.vigilant.crewFactor = 1.0;
+  state.ships.vigilant.reloadTime = 5.5; // the cutter's guns are slower than ours
+  return state;
+}
+
+function event(state, type, data = {}) {
+  state.events.push({ t: +state.time.toFixed(2), type, ...data });
+}
+
+/** One fixed sim step (dt seconds). No rendering here. */
+export function stepSim(state, dt, control) {
+  const { ships, wind, swell, storm, battery, cutterBattery, hold } = state;
+  const brig = ships.saltchart, cutter = ships.vigilant;
+  wind.step(dt);
+  swell.step(dt);
+  storm.step(dt);
+  state.time += dt;
+
+  // --- control: player keys, or the scripted captain ---
+  if (control === 'player') {
+    brig.helm = window.__input.helm();
+    if (window.__input.hit('KeyW')) {
+      brig.trimIdx = clamp(brig.trimIdx + 1, 0, 2);
+      window.__sound.flap();
+    }
+    if (window.__input.hit('KeyS')) {
+      brig.trimIdx = clamp(brig.trimIdx - 1, 0, 2);
+      window.__sound.flap();
+    }
+    if (window.__input.hit('KeyQ')) fireBroadside(state, -1);
+    if (window.__input.hit('KeyE')) fireBroadside(state, 1);
+    if (window.__input.hit('KeyJ')) jettison(state);
+  } else if (control === 'captain') {
+    // advance along the charted route: each waypoint in turn, then the island
+    if (dist2d(brig.x, brig.z, state.waypoint.x, state.waypoint.z) < 6
+        && state.waypointIdx < ROUTE.length - 1) {
+      state.waypointIdx++;
+      state.waypoint = { ...ROUTE[state.waypointIdx] };
+      event(state, 'waypoint', { idx: state.waypointIdx });
+    }
+    const cctx = state.captainCtx;
+    cctx.ship = brig; cctx.target = WORLD.destination; cctx.wind = wind;
+    cctx.battery = battery; cctx.hold = hold; cctx.cutter = cutter;
+    cctx.rng = state.rng; cctx.time = state.time; cctx.waypoint = state.waypoint;
+    const out = captainBrain(cctx);
+    if (out.fire !== null) fireBroadside(state, out.fire);
+    if (out.jettison) jettison(state);
+  }
+
+  // --- the cutter: intercept, fire, fall behind when raked ---
+  // a sunk cutter (hull 0) is dead in the water — it neither sails nor fires
+  if (cutter.hull > 0) {
+    const order = cutterBrain(cutter, { brig, wind, battery: cutterBattery, rng: state.rng, time: state.time });
+    if (order && order.fire !== null) {
+      const ev = cutterBattery.fire(cutter, brig, order.fire, order.balls, state.rng);
+      if (ev) {
+        event(state, 'cutter-fire', { side: order.fire === 1 ? 'starboard' : 'port', balls: order.balls });
+        window.__sound && window.__sound.boom();
+      }
+    }
+  } else {
+    cutter.helm = 0;
+    cutter.speed = Math.max(0, cutter.speed - dt * 2);
+  }
+  // a raked cutter loses way — her sail is shredded
+  cutter.loadFactor = cutter.sail < 40 ? 0.55 : 1.0;
+
+  brig.step(dt, wind);
+  if (cutter.hull > 0) cutter.step(dt, wind);
+  battery.step(dt, brig, cutter, wind);
+  cutterBattery.step(dt, cutter, brig, wind);
+  brig.repair(dt);
+
+  // rakes and hits, as graded callouts (the battery counts them per step)
+  if (battery.lastRake > 0) {
+    const n = battery.lastRake;
+    event(state, 'rake', { n, cutterSail: Math.round(cutter.sail) });
+    window.__ui && window.__ui.callout(`RAKING BROADSIDE ×${n}`, state.time);
+    battery.lastRake = 0;
+  }
+  if (battery.lastHits > 0) {
+    event(state, 'broadside-hits', { n: battery.lastHits, cutterHull: Math.round(cutter.hull) });
+    battery.lastHits = 0;
+  }
+
+  // grounding on the reef: slow, grinding damage, a warning — and the
+  // sea pushes the ship off the rock, so grounding is a scare, not a trap
+  const aground = agroundAt(brig.x, brig.z);
+  if (aground) {
+    const dx = brig.x - aground.x, dz = brig.z - aground.z;
+    const d = Math.sqrt(dx * dx + dz * dz) || 1;
+    brig.x += (dx / d) * 1.4 * dt;
+    brig.z += (dz / d) * 1.4 * dt;
+    brig.speed *= Math.max(0, 1 - dt * 0.8);
+    brig.hull = Math.max(0, brig.hull - 1.2 * dt);
+    if (state.time - (state._lastGroundWarn || -99) > 4) {
+      state._lastGroundWarn = state.time;
+      event(state, 'aground', { where: aground.name });
+      window.__ui && window.__ui.callout('AGROUND — BACK OFF THE REEF', state.time);
+    }
+  }
+
+  // the storm: if it reaches the brig, the leg is lost
+  if (storm.z >= brig.z - 4) {
+    state.lost = true; state.lostReason = 'storm';
+    event(state, 'storm-lost', { stormNm: 0 });
+  }
+  // sunk
+  if (brig.hull <= 0 && !state.lost) {
+    state.lost = true; state.lostReason = 'sunk';
+    event(state, 'sunk', {});
+  }
+  // delivered: inside the anchorage with the hold (or what's left of it)
+  if (inAnchorage(brig.x, brig.z) && !state.delivered) {
+    state.delivered = true;
+    const paid = hold.deliver();
+    event(state, 'delivered', { paid, gold: hold.gold, duration: +state.time.toFixed(1) });
+  }
+
+  // ambience, on a slow seeded clock
+  if (window.__sound && !MUTE) {
+    if (state.time > state.gullsAt) { state.gullsAt = state.time + 18 + state.rng() * 25; window.__sound.gull(); }
+    if (state.time > state.creakAt) { state.creakAt = state.time + 6 + state.rng() * 9; window.__sound.creak(); }
+    const stormNm = storm.nmTo(brig.x, brig.z);
+    if (stormNm < 6 && state.time > state.rumbleAt) {
+      state.rumbleAt = state.time + 7;
+      window.__sound.rumble(clamp(1 - stormNm / 6, 0, 1));
+    }
+    window.__sound.wash(clamp(brig.speed / 11, 0, 1));
+  }
+}
+
+function fireBroadside(state, side) {
+  const { ships, battery, hold } = state;
+  const ev = battery.fire(ships.saltchart, ships.vigilant, side, hold.ballsPerBroadside, state.rng);
+  if (ev) {
+    event(state, 'fire', { side: side === 1 ? 'starboard' : 'port', balls: ev.balls, raking: ev.raking });
+    window.__sound && window.__sound.boom();
+  }
+  return ev;
+}
+
+function jettison(state) {
+  const { ships, hold } = state;
+  const kind = hold.jettison();
+  if (!kind) return null;
+  ships.saltchart.jettisonBoost = JETTISON_BURST_S;
+  hold.applyTo(ships.saltchart);
+  event(state, 'jettison', { kind, cratesLeft: hold.crates });
+  window.__ui && window.__ui.callout('JETTISON −1 CRATE · +2 KN', state.time);
+  return kind;
+}
+
+// ---- the record run: the scripted captain sails leg 1, headless ----
+
+export function runRecord(seed) {
+  const state = makeState(seed, 1);
+  const dt = 1 / 30;
+  let steps = 0;
+  const trace = [];
+  while (!state.delivered && !state.lost && steps < 24000) {
+    stepSim(state, dt, 'captain');
+    steps++;
+    if (steps % 150 === 0) {
+      const b = state.ships.saltchart;
+      trace.push({
+        t: +state.time.toFixed(0), x: +b.x.toFixed(1), z: +b.z.toFixed(1),
+        hdg: +b.heading.toFixed(2), spd: +b.speed.toFixed(1),
+        wp: state.waypointIdx, sail: Math.round(b.sail), hull: Math.round(b.hull),
+      });
+    }
+  }
+  const brig = state.ships.saltchart, cutter = state.ships.vigilant;
+  return {
+    seed,
+    leg: 1,
+    result: state.delivered ? 'delivered' : (state.lost ? `lost-${state.lostReason}` : 'timeout'),
+    duration_s: +state.time.toFixed(1),
+    steps,
+    trace,
+    brig: {
+      hull: Math.round(brig.hull), sail: Math.round(brig.sail),
+      x: +brig.x.toFixed(1), z: +brig.z.toFixed(1),
+    },
+    cutter: { hull: Math.round(cutter.hull), sail: Math.round(cutter.sail) },
+    hold: { tea: state.hold.tea, spice: state.hold.spice, gold: state.hold.gold, delivered: state.hold.delivered, jettisoned: state.hold.jettisoned },
+    events: state.events,
+    eventCount: state.events.length,
+  };
+}
+
+// ---- staged shots: one frozen moment each, deterministic ----
+
+function stageCover(state) {
+  const { ships, wind, storm, battery, hold } = state;
+  const brig = ships.saltchart, cutter = ships.vigilant;
+  // the raking broadside: the brig crossing Vigilant's stern, mid-broadside
+  // — staged in open sea east of the reef, Spice Isle a background shape
+  // at the top of the frame (not looming over the ships), the distance
+  // reading "6.6 NM TO SPICE ISLE"
+  brig.x = 44; brig.z = -20; brig.heading = 0.6;
+  brig.speed = 8.4; brig.trimIdx = 2;
+  brig.hull = 70; brig.sail = 78; brig.tornSail = true; brig.sailTornFrac = 0.3;
+  brig.heel = 0.09;
+  cutter.x = 51.4; cutter.z = -14.9; cutter.heading = 2.17;
+  cutter.speed = 6.1; cutter.sail = 41; cutter.hull = 88;
+  cutter.tornSail = true; cutter.sailTornFrac = 0.6; cutter.list = 0.1;
+  cutter.heel = -0.12;
+  wind.from = 5.50; wind.speedKn = 14; wind.gust = 2.1; wind.backing = true;
+  storm.z = -100;
+  hold.tea = 12; hold.spice = 8; hold.cannon = 6; hold.berth = 4; hold.gold = 340;
+  hold.applyTo(brig);
+  state.time = 182;
+  // the arc fanned on the water, starboard side, bright; the shot mid-flight
+  const arc = arcFor(brig, 1);
+  for (let i = 0; i < 6; i++) {
+    const f = (i / 5) * 2 - 1;
+    const dir = arc.dir + f * arc.spread * 0.85;
+    const d = 4.5 + i * 1.1;
+    const b = { x: brig.x + Math.sin(dir) * d, z: brig.z - Math.cos(dir) * d, ttl: 0.4, dead: false };
+    battery.balls.push(b);
+  }
+  // muzzle flashes at the gunwale on the firing side, one per two balls
+  // (along the broadside direction from the ship's side, not the bow)
+  const perpX = Math.sin(arc.dir), perpZ = -Math.cos(arc.dir);
+  const fwdX = Math.sin(brig.heading), fwdZ = -Math.cos(brig.heading);
+  for (let i = 0; i < 3; i++) {
+    const along = (i - 1) * 1.6;
+    battery.flashes.push({
+      x: brig.x + perpX * (brig.beam * 0.8) + fwdX * along,
+      z: brig.z + perpZ * (brig.beam * 0.8) + fwdZ * along,
+      t: 0.05,
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    battery.smoke.push({ x: brig.x + 2 + i * 0.8, z: brig.z + 1.2 - i * 0.4, t: 0.7 + i * 0.2, life: 2.2, drift: arc.dir, step() {}, get done() { return false; }, get frac() { return this.t / this.life; } });
+  }
+  for (let i = 0; i < 3; i++) {
+    const d = 9 + i * 1.6;
+    battery.plumes.push({ x: brig.x + Math.sin(arc.dir) * d, z: brig.z - Math.cos(arc.dir) * d, t: 0.45, life: 1.1, big: i === 1, step() {}, get done() { return false; }, get frac() { return this.t / this.life; } });
+  }
+  window.__ui.callout('RAKING BROADSIDE ×3', state.time);
+  window.__ui.calloutUntil = Infinity; // keep the banner up for the shot
+  // a wake trail behind the brig (the sim never runs long enough to grow one)
+  const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
+  const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
+  return { cam: { pos: [31, 11, -8], look: [48, 0.5, -22] }, arcSide: 1, arcBright: true, wakes };
+}
+
+function stageTack(state) {
+  const { ships, wind, storm, hold } = state;
+  const brig = ships.saltchart, cutter = ships.vigilant;
+  // close-hauled due north into a NW wind, heeled, Wreck Reef abeam on
+  // the PORT side (west) — the sailing skill, and the reef is the risk
+  brig.x = 20; brig.z = -6; brig.heading = 0.05; // due north, close-hauled to a NW wind
+  brig.speed = 6.8; brig.trimIdx = 1; // HALF SAIL — reefed in for the gust
+  brig.hull = 84; brig.sail = 91;
+  brig.heel = 0.15;
+  cutter.x = 26; cutter.z = -14; cutter.heading = 1.2; cutter.speed = 7.2;
+  wind.from = 5.50; wind.speedKn = 16; wind.gust = 3.4; wind.backing = true;
+  storm.z = -88;
+  hold.tea = 10; hold.spice = 7; hold.gold = 120;
+  hold.applyTo(brig);
+  state.time = 96;
+  window.__ui.callout('TACK NOW', state.time);
+  window.__ui.calloutUntil = Infinity;
+  return { cam: { pos: [30, 9, 8], look: [20, 1, -6] }, arcSide: null };
+}
+
+function stageLedger(state) {
+  const { ships, wind, storm, hold } = state;
+  const brig = ships.saltchart, cutter = ships.vigilant;
+  // the hold panel open mid-leg: the cargo decision, storm closer, cutter on the horizon
+  // (tea 8 + spice 6 + cannon 6 + berth 4 = 24 slots exactly — the hold is full, not overfull)
+  brig.x = 22; brig.z = -4; brig.heading = 0.9;
+  brig.speed = 7.6; brig.trimIdx = 2;
+  brig.hull = 78; brig.sail = 88;
+  cutter.x = 34; cutter.z = -30; cutter.heading = 1.6; cutter.speed = 8.0;
+  wind.from = 5.42; wind.speedKn = 13; wind.gust = 1.2; wind.backing = false;
+  storm.z = -62; // closer — the pressure is visible
+  hold.tea = 8; hold.spice = 6; hold.gold = 210;
+  hold.applyTo(brig);
+  state.time = 141;
+  window.__ui.show('screen-ledger');
+  window.__ui.renderLoadout(hold);
+  return { cam: { pos: [6, 11, 14], look: [14, 1, -2] }, arcSide: null };
+}
+
+function stageRun(state) {
+  const { ships, wind, storm, hold } = state;
+  const brig = ships.saltchart, cutter = ships.vigilant;
+  // full sail downwind, the cutter falling behind, the anchorage ahead.
+  // The wind has veered to the SW by this leg, so running before it IS
+  // the course to Spice Isle (NE) — downwind and homeward at once.
+  brig.x = 56; brig.z = -40; brig.heading = 1.0; // running before a SW wind, toward the isle
+  brig.speed = 10.8; brig.trimIdx = 2;
+  brig.hull = 66; brig.sail = 82; brig.tornSail = true; brig.sailTornFrac = 0.25;
+  brig.heel = 0.03;
+  cutter.x = 48; cutter.z = -26; cutter.heading = 1.0; cutter.speed = 5.4; cutter.sail = 38;
+  cutter.tornSail = true; cutter.sailTornFrac = 0.6;
+  wind.from = 3.93; wind.speedKn = 15; wind.gust = 2.8; wind.backing = false;
+  storm.z = -92;
+  hold.tea = 6; hold.spice = 4; hold.gold = 310;
+  hold.applyTo(brig);
+  state.time = 226;
+  window.__ui.callout('SPICE ISLE 2.6 NM', state.time);
+  window.__ui.calloutUntil = Infinity;
+  const fx = Math.sin(brig.heading), fz = -Math.cos(brig.heading);
+  const wakes = [3, 5.5, 8].map((d) => [brig.x - fx * d, brig.z - fz * d, brig.heading]);
+  return { cam: { pos: [56, 16, -8], look: [56, 1, -40] }, arcSide: null, wakes };
+}
+
+const STAGERS = { cover: stageCover, tack: stageTack, ledger: stageLedger, run: stageRun };
+
+// ---- boot ----
+
+function boot() {
+  window.__sound = new Sound();
+  window.__sound.muted = MUTE;
+  window.__input = new Input();
+  window.__ui = new UI();
+  window.__ui.renderLoadout(new Hold());
+
+  if (RECORD) {
+    // headless record run: no renderer, no loop — just the sim
+    const rec = runRecord(SEED);
+    window.__record = rec;
+    window.__recordDone = true;
+    document.getElementById('hud').style.display = 'none';
+    return;
+  }
+
+  const canvas = document.getElementById('game');
+  const renderer = new Renderer(canvas);
+  window.__renderer = renderer;
+
+  if (SHOT) {
+    const state = makeState(SEED, 1);
+    state.mode = 'shot';
+    // staged shots are the game itself, not the menu: hide every screen
+    // (the title screen is visible by default in the HTML) — only the
+    // ledger shot re-shows its own panel from its stager
+    for (const id of ['screen-title', 'screen-loadout', 'screen-pause', 'screen-end', 'screen-ledger']) {
+      document.getElementById(id)?.classList.add('hidden');
+    }
+    renderer.buildStatic(state);
+    const staged = STAGERS[SHOT](state);
+    // settle the sea a few frames, then freeze: render without stepping
+    for (let i = 0; i < 6; i++) {
+      state.swell.step(1 / 30);
+      renderer.sync(state, 1 / 30);
+    }
+    renderer.setCamera('fixed', state, staged.cam);
+    if (staged.arcSide) renderer.showArc(state.ships.saltchart, staged.arcSide, staged.arcBright);
+    if (staged.wakes) for (const w of staged.wakes) renderer.addWake(w[0], w[1], w[2]);
+    renderer.sync(state, 0);
+    renderer.render();
+    // HUD from the staged state
+    window.__ui.show('hud');
+    const uiState = {
+      brig: state.ships.saltchart, cutter: state.ships.vigilant,
+      wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,
+      distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
+      reloadFrac: 0, trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
+    };
+    window.__ui.sync(uiState);
+    // one more render after the HUD settles, then signal ready
+    requestAnimationFrame(() => {
+      renderer.render();
+      window.__shotReady = true;
+    });
+    return;
+  }
+
+  // ---- the playable game ----
+  let state = makeState(SEED, 1);
+  state.mode = 'title';
+  renderer.buildStatic(state);
+  window.__ui.show('screen-title');
+  window.__ui.hide('hud');
+
+  const btnSail = document.getElementById('btn-sail');
+  if (btnSail) btnSail.addEventListener('click', () => {
+    window.__sound.ensure();
+    window.__ui.hide('screen-title');
+    window.__ui.show('screen-loadout');
+    window.__ui.renderLoadout(state.hold);
+    state.mode = 'loadout';
+  });
+  document.querySelectorAll('[data-unassign]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.hold.unassign(btn.getAttribute('data-unassign'))) {
+        state.hold.applyTo(state.ships.saltchart);
+        window.__ui.renderLoadout(state.hold);
+      }
+    });
+  });
+  document.querySelectorAll('[data-assign]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.hold.assign(btn.getAttribute('data-assign'))) {
+        state.hold.applyTo(state.ships.saltchart);
+        window.__ui.renderLoadout(state.hold);
+      }
+    });
+  });
+  const btnStart = document.getElementById('btn-start-leg');
+  if (btnStart) btnStart.addEventListener('click', () => {
+    window.__ui.hide('screen-loadout');
+    window.__ui.show('hud');
+    state.mode = 'leg';
+    state.time = 0;
+    event(state, 'leg-start', { leg: state.legNo, hold: `${state.hold.tea}t/${state.hold.spice}s/${state.hold.cannon}c/${state.hold.berth}b` });
+  });
+  const btnResume = document.getElementById('btn-resume');
+  if (btnResume) btnResume.addEventListener('click', () => {
+    window.__ui.hide('screen-pause');
+    state.mode = 'leg';
+  });
+  const btnNext = document.getElementById('btn-next-leg');
+  if (btnNext) btnNext.addEventListener('click', () => {
+    window.__ui.hide('screen-end');
+    window.__ui.show('hud');
+    const legNo = state.legNo + 1;
+    const gold = state.hold.gold;
+    state = makeState(SEED, legNo);
+    state.hold.gold = gold;
+    state.hold.tea = 8; state.hold.spice = 6;
+    state.hold.applyTo(state.ships.saltchart);
+    state.mode = 'leg';
+    // harder: the wind freshens, the cutter starts closer, the storm nearer
+    state.wind.speedKn += (legNo - 1) * 1.5;
+    state.ships.vigilant.x = state.ships.saltchart.x + 10;
+    state.ships.vigilant.z = state.ships.saltchart.z - 14;
+    state.storm.z = -100 + (legNo - 1) * 6;
+  });
+
+  let last = performance.now();
+  let acc = 0;
+  const DT = 1 / 60;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.25) dt = 0.25;
+    if (window.__input.hit('Escape') || window.__input.hit('KeyP')) {
+      if (state.mode === 'leg') { state.mode = 'paused'; window.__ui.show('screen-pause'); }
+      else if (state.mode === 'paused') { state.mode = 'leg'; window.__ui.hide('screen-pause'); }
+    }
+    if (window.__input.hit('KeyM')) {
+      window.__sound.muted = !window.__sound.muted;
+      if (!window.__sound.muted) window.__sound.ensure();
+    }
+    if (state.mode === 'leg') {
+      acc += dt;
+      while (acc >= DT) { stepSim(state, DT, 'player'); acc -= DT; }
+      if (state.delivered || state.lost) {
+        state.mode = 'end';
+        const paid = state.delivered ? state.hold.gold : 0;
+        window.__ui.showLegEnd({
+          paid, gold: state.hold.gold, delivered: state.hold.delivered,
+          jettisoned: state.hold.jettisoned, durationS: state.time,
+          reason: state.delivered ? 'delivered' : 'lost',
+        });
+      }
+    }
+    // the arc shows on the side the pointer favours while the guns are ready
+    const arcSide = window.__input.pointer.x < window.innerWidth / 2 ? -1 : 1;
+    if (state.mode === 'leg') renderer.showArc(state.ships.saltchart, arcSide, state.ships.saltchart.reload <= 0);
+    else renderer.showArc(null);
+    renderer.setCamera('chase', state);
+    renderer.sync(state, dt);
+    const uiState = {
+      brig: state.ships.saltchart, cutter: state.ships.vigilant,
+      wind: state.wind, hold: state.hold, storm: state.storm, time: state.time,
+      distanceNm: nmBetween(state.ships.saltchart.x, state.ships.saltchart.z, WORLD.destination.x, WORLD.destination.z),
+      reloadFrac: clamp(state.ships.saltchart.reload / 4, 0, 1),
+      trimLabel: TRIM[state.ships.saltchart.trimIdx].label,
+    };
+    if (state.mode === 'leg' || state.mode === 'paused') window.__ui.sync(uiState);
+    renderer.render();
+    window.__input.endFrame();
+  }
+  requestAnimationFrame(frame);
+}
+
+boot();
