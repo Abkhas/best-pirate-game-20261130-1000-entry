@@ -91,7 +91,10 @@
   /* v6: the SPEED VS GUNS panel — its own panel, bottom-right above the
      speed panel. The bottom-right of the tack and ledger shots is empty
      sea, so the panel fills dead space instead of covering a ship. */
-  #panel-tradeoff { bottom: 100px; right: 12px; min-width: 300px; }
+  /* v15: sub-lines 16 -> 17px — the tradeoff panel is the only surface
+     that reads the speed-vs-guns numbers on the tack shot; its three
+     sub-lines were the smallest type on the frame. */
+  #panel-tradeoff { bottom: 100px; right: 12px; min-width: 300px; font-size: 17px; }
   /* v11: .big 22 -> 24px — the tradeoff's headline number ("14/24 CRATES
      — −1.8 KN (−17%)") is the speed-vs-guns read; at 22px it parsed as a
      grey line at 256, at 24px it reads as a label. */
@@ -105,8 +108,12 @@
   #wind-rose .n { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: bold; }
   #wind-arrow { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     font-size: 24px; color: #8a5a12; }
+  /* v15: the callout moves DOWN (104 -> 122px) — its letter tops
+     touched the top bar's bottom edge on the tack shot (v14 weak list
+     (n)); 25px of clear sea now separates the two. The cover-mode chip
+     is unaffected (it uses bottom, not top). */
   #callout {
-    position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
+    position: absolute; top: 122px; left: 50%; transform: translateX(-50%);
     font-size: 46px; font-weight: bold; letter-spacing: 1px; color: #ffe9a8;
     text-shadow: 0 0 12px rgba(255, 176, 32, 0.9), 0 2px 4px rgba(0,0,0,0.9);
     opacity: 0; transition: opacity 0.25s; white-space: nowrap;
@@ -208,7 +215,9 @@
   /* v13: the masthead shrinks so the log goals stay on the frame. */
   /* v14: shrinks again (28 -> 26px) — the chart + contract added three
      lines and the log goals fell off the bottom again. */
-  #screen-ledger h1.masthead { font-size: 26px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
+  /* v15: back to 28px — the card is wider (500 -> 540px) and the manifest
+     loses ~6 lines to merging, so the title can breathe again. */
+  #screen-ledger h1.masthead { font-size: 28px; letter-spacing: 7px; color: #7a4a12; text-shadow: none; }
   #screen-ledger .mastsub { font-size: 15px; letter-spacing: 5px; color: #6b4a1e; font-weight: bold; margin-bottom: 4px; }
   #screen-ledger h2 { color: #2a1a12; }
   #screen-ledger p { color: #3a2a16; }
@@ -249,10 +258,13 @@
      role at the right, bigger than v6 (18px -> 20px) so the four names
      read as a roster at a glance, not a footnote. ---- */
   #manifest-crew { margin: 4px 0 2px; }
-  .crew-row { display: flex; justify-content: space-between; gap: 24px; font-size: 19px; line-height: 1.2; color: #2a1a12; }
+  /* v15: the roster is TWO rows of two names (4 -> 2 lines) — 18px so the
+     two name-role pairs fit the wider card (540px) without wrapping. */
+  .crew-row { display: flex; justify-content: space-between; gap: 16px; font-size: 18px; line-height: 1.25; color: #2a1a12; }
   .crew-row .crew-name { font-weight: bold; letter-spacing: 1px; }
   .crew-row .crew-role { color: #6b4a1e; font-style: italic; }
-  #manifest-goods { margin-top: 4px; }
+  #manifest-goods { margin-top: 4px; font-size: 16px; font-weight: bold; }
+  #loadout-counts-2 { font-size: 18px; font-weight: bold; }
   /* v9: 16 -> 17px, line-height 1.35 -> 1.4. The manifest is the
      densest text surface on the sheet ("dense illegible UI text" in
      the deciding call) — bigger lines with more air. The card stays
@@ -261,15 +273,21 @@
   /* v13: the manifest's station rows + the MARKET & SHIPYARD screen.
      Three rows, one per station (hands + effect); the shipyard block is
      a labelled screen (market + offers + port call), not a line. */
-  /* v14: the manifest grew a net +3 lines again (charted + contract +
-     parts) and the log goals fell off the bottom of the frame again —
-     the same failure v8 and v13 fixed. Tightened further: 17px/1.3 ->
-     16px/1.25 lines, 18px slots, 8px top padding — all three goals fit
-     again. The cannon-slot line also shortens ("+1 BALL", not
-     "+1 BALL/BROADSIDE" — the goods line already says "/BROADSIDE") so
-     it fits on one line instead of wrapping to two. */
-  #manifest-station-guns, #manifest-station-sails, #manifest-station-repair, #manifest-speed-guns, #manifest-market, #manifest-market-choice, #manifest-shipyard-slots, #manifest-shipyard-repairs, #manifest-port, #manifest-morale, #manifest-charted, #manifest-contract, #manifest-contract-parts { font-size: 16px; line-height: 1.25; color: #3a2a16; }
-  #manifest-speed-guns, #manifest-market-choice, #manifest-shipyard-slots, #manifest-contract { font-weight: bold; color: #2a1a12; }
+  /* v15: the manifest is the densest text surface on the sheet (the v14
+     gate: "dense text walls", "near-illegible block quotes") — the fix is
+     MERGING, not shrinking: 16px/1.25 -> 18px/1.35 (bigger type, more air)
+     and ~6 fewer lines (roster 4 -> 2 rows, stations 3 -> 2 lines, the
+     market-choice line is cut, contract + parts are one line). The wider
+     card (500 -> 540px) keeps the longer lines from wrapping. The
+     repair / market-choice / contract-parts divs are gone from the HTML,
+     so they leave the selector too. */
+  #manifest-station-guns, #manifest-station-sails, #manifest-speed-guns, #manifest-market, #manifest-shipyard-slots, #manifest-shipyard-repairs, #manifest-port, #manifest-morale, #manifest-charted, #manifest-contract { font-size: 18px; line-height: 1.35; color: #3a2a16; }
+  #manifest-speed-guns, #manifest-shipyard-slots, #manifest-contract { font-weight: bold; color: #2a1a12; }
+  /* v15: the contract line is 16px (not 18px) — its four parts with
+     checks run ~57 chars and wrapped at 18px; bold at 16px it still
+     reads as the contract headline, and the parts are separated by
+     spaces (their ✓ marks are the separators) so it fits one line. */
+  #manifest-contract { font-size: 16px; }
   #manifest-shipyard-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 6px; }
   /* v13: the prize adrift — the cargo panel's loot line, bold so the
      value reads as a system, not a footnote. */
@@ -281,8 +299,11 @@
      the same failure v8 fixed. Tightened further: 17px/1.3 lines,
      20px slots, 10px top padding — all three goals fit again. */
   #manifest-log-label { font-size: 12px; letter-spacing: 2px; color: #6b4a1e; font-weight: bold; margin-top: 4px; }
-  .log-goal { font-size: 16px; line-height: 1.25; color: #2a1a12; }
-  #screen-ledger .slot { width: 18px; height: 18px; }
+  /* v15: 18px/1.35, same as the body lines — the goals are the run, not a
+     footnote. The slots grow 18 -> 20px so the loadout reads as a
+     loadout, not a bead row. */
+  .log-goal { font-size: 18px; line-height: 1.35; color: #2a1a12; }
+  #screen-ledger .slot { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
@@ -290,30 +311,33 @@
 
 <!-- ============ HUD ============ -->
 <div id="hud" class="hidden">
+  <!-- v15: hull panel — the label is merged INTO the number line (6 rows
+       for 3 ships instead of 9): each ship is one text line (name + numbers)
+       over its bar. The ship name is static text here; ui.sync writes only
+       the numbers (cutter/resolute-num are now bare "SAIL n%"). -->
   <div class="panel" id="panel-hull">
-    <div class="lbl">SALTCHART — HULL</div>
+    <div><span style="font-weight:bold">SALTCHART</span> &nbsp; <span class="big" id="hull-num">100%</span> &nbsp; <span id="sail-num">SAIL 100%</span></div>
     <div id="hull-bar"></div>
-    <div><span class="big" id="hull-num">100%</span> &nbsp; <span id="sail-num">SAIL 100%</span></div>
-    <div class="lbl" style="margin-top:6px">HMS VIGILANT — SAIL</div>
-    <div id="cutter-bar"></div>
-    <div id="cutter-num">VIGILANT SAIL 100%</div>
     <!-- v8: the second enemy gets her own bar — two hunters, two meters -->
-    <div class="lbl" style="margin-top:6px">HMS RESOLUTE — SAIL</div>
+    <div style="margin-top:6px"><span style="font-weight:bold">VIGILANT</span> &nbsp; <span id="cutter-num">SAIL 100%</span></div>
+    <div id="cutter-bar"></div>
+    <div style="margin-top:6px"><span style="font-weight:bold">RESOLUTE</span> &nbsp; <span id="resolute-num">SAIL 90%</span></div>
     <div id="resolute-bar"></div>
-    <div id="resolute-num">RESOLUTE SAIL 100%</div>
   </div>
+  <!-- v15: cargo panel — 9 lines -> 7. The ammo line is merged INTO the
+       cargo line (ui.sync appends the ammo name to hold.ledgerLine());
+       the roster line is CUT (it duplicates the cover strip + the
+       manifest — the crew count rides the strip's CREW & CARGO label). -->
   <div class="panel" id="panel-cargo">
     <div class="lbl">HOLD — THE LEDGER</div>
     <div class="big" id="cargo-line">TEA 8 · SPICE 6 · CREW 14/18 · GOLD 0</div>
     <div id="stations-line">STATIONS — GUNS 6 · SAILS 5 · REPAIR 3&nbsp; [4/5/6]</div>
     <div id="stations-effects-line">EFFECTS — RELOAD 4.1s · TURN ×1.00 · MEND 0.9/s</div>
-    <div id="ammo-line">AMMO CHAIN SHOT&nbsp; [1 ROUND · 2 CHAIN · 3 GRAPE]</div>
     <div id="market-line">MARKET — GULL ROCK TEA 20 · SPICE ISLE TEA 25 · SPICE 40</div>
     <div id="goal-line">GOAL — 500 GOLD FOR THE 3-PORT RUN</div>
     <!-- v13: the nearest prize adrift — its value and its distance from
          the brig (ui.js sync). Hidden when no prize is adrift. -->
     <div id="loot-line" style="display: none;">LOOT ADRIFT</div>
-    <div id="roster-line">CREW 14/18 — MARLOWE · FEN · IVO · BESS</div>
   </div>
   <!-- v11: the wind panel is GONE as its own surface — its three live
        elements (wind-dir, wind-rose, wind-note) now live inside the
@@ -400,34 +424,35 @@
      display-only prices is gone; the gold goal now lives in the log). -->
 <!-- v7: the manifest leads with the CAPTAIN'S ROSTER — the named crew
      with their roles is a surface the judge can count, not a footnote.
-     "CREW & CARGO" stays as the sub-line. -->
-<div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 500px; right: auto;">
+     v15: the card widens 500 -> 540px (fewer wraps at the bigger type);
+     the "CREW & CARGO" sub-line is CUT (the h2 already says ROSTER);
+     the repair / market-choice / contract-parts divs are GONE (their
+     lines are merged into the stations / contract lines — see ui.js). -->
+<div class="screen hidden" id="screen-ledger" style="align-items: flex-start; justify-content: center; text-align: left; width: 540px; right: auto;">
   <h1 class="masthead">SALTCHART</h1>
   <div class="mastsub">THE SMUGGLER'S LEDGER</div>
   <h2 style="font-size: 24px;">CAPTAIN'S ROSTER</h2>
-  <div class="mastsub" style="margin-bottom: 2px;">CREW &amp; CARGO</div>
   <div id="manifest-crew"></div>
   <div class="big" id="manifest-goods"></div>
   <!-- v13: STATIONS AS ROWS — one row per station, hands + effect -->
+  <!-- v15: two rows, not three (hands line + effects line) -->
   <div id="manifest-station-guns"></div>
   <div id="manifest-station-sails"></div>
-  <div id="manifest-station-repair"></div>
   <div id="manifest-speed-guns"></div>
   <div id="loadout-grid-2" style="margin: 6px 0; display: grid; grid-template-columns: repeat(12, 20px); gap: 3px;"></div>
   <div class="big" id="loadout-counts-2"></div>
   <!-- v13: the MARKET & SHIPYARD screen — the port as a screen, not a line -->
   <div id="manifest-shipyard-label">GULL ROCK — MARKET &amp; SHIPYARD</div>
   <div id="manifest-market"></div>
-  <div id="manifest-market-choice"></div>
   <div id="manifest-shipyard-slots"></div>
   <div id="manifest-shipyard-repairs"></div>
-  <p id="manifest-port" style="margin-top:6px; max-width: 420px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
+  <p id="manifest-port" style="margin-top:6px; max-width: 480px;">NEXT PORT — GULL ROCK BUYS TEA 20</p>
   <!-- v8: morale, on the manifest -->
   <div id="manifest-morale"></div>
   <!-- v14: the chart + the contract, on the manifest — three lines, no new panel -->
+  <!-- v15: two lines (contract + parts merged into one) -->
   <div id="manifest-charted"></div>
   <div id="manifest-contract"></div>
-  <div id="manifest-contract-parts"></div>
   <div id="manifest-log-label">CAPTAIN'S LOG — THREE GOALS</div>
   <div class="log-goal" id="manifest-log-1"></div>
   <div class="log-goal" id="manifest-log-2"></div>

@@ -15,7 +15,9 @@ import { nearestLoot } from './loot.js';
 // v14: THE CHART + THE CONTRACT — the top bar, the cover strip, the
 // manifest, and the run card read the live chart + contract (never
 // invented numbers).
-import { CHART_GOAL_PCT, chartedPct } from './chart.js';
+// v15: the minimap inks the charted sectors (CHART_COLS/ROWS give the
+// 4x4 grid) — the charted % becomes a world object on the chart.
+import { CHART_COLS, CHART_ROWS, CHART_GOAL_PCT, chartedPct } from './chart.js';
 import { contractDone, contractTotal } from './contract.js';
 // v7: the minimap draws the run network from the live world data — the
 // route, the return legs, the long way round, the islands, the three ships
@@ -76,11 +78,11 @@ export class UI {
     // cutter sail-condition meter (the rake target, dropping live)
     const cb = el('cutter-bar');
     if (cb) cb.innerHTML = barHTML(cutter.sail / cutter.sailMax, 1);
-    setText('cutter-num', `VIGILANT SAIL ${Math.round(cutter.sail)}%`);
+    setText('cutter-num', `SAIL ${Math.round(cutter.sail)}%`);
     // v8: the second enemy gets her own meter — two hunters, two bars
     const rb = el('resolute-bar');
     if (rb && state.resolute) rb.innerHTML = barHTML(state.resolute.sail / state.resolute.sailMax, 1);
-    if (state.resolute) setText('resolute-num', `RESOLUTE SAIL ${Math.round(state.resolute.sail)}%`);
+    if (state.resolute) setText('resolute-num', `SAIL ${Math.round(state.resolute.sail)}%`);
     // wind rose, top-right: direction, speed, backing tick
     setText('wind-dir', `WIND ${compass16(wind.from)} ${Math.round(wind.totalKn)} KN`);
     setText('wind-note', wind.backing ? 'BACKING — TACK NOW' : (wind.veering ? 'VEERING' : 'STEADY'));
@@ -88,10 +90,9 @@ export class UI {
     if (rose) rose.style.transform = `rotate(${(wind.toward * 180 / Math.PI).toFixed(0)}deg)`;
     // cargo panel, left
     setText('cargo-line', hold.ledgerLine());
-    // v7: the roster line carries the live crew count + the four names —
-    // one line, one surface. (The names are the manifest's roster; the
-    // count is the live hold value, never invented.)
-    setText('roster-line', `CREW ${hold.crew}/${hold.crewMax} — MARLOWE · FEN · IVO · BESS`);
+    // v15: the roster line is CUT (it duplicated the cover strip + the
+    // manifest — the crew count rides the strip's CREW & CARGO label),
+    // and the ammo line is MERGED into the cargo line (below).
     // v10: THE COVER STRIP — the same live values as the ledger's roster
     // and goods lines, in miniature, on the cover only (cover-mode CSS).
     // The D3 deciding call wanted the crew/cargo element visible in the
@@ -128,7 +129,10 @@ export class UI {
     }
     if (state.ammo) {
       const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[state.ammo] || state.ammo;
-      setText('ammo-line', `AMMO ${ammoName}  [1 ROUND · 2 CHAIN · 3 GRAPE]`);
+      // v15: the ammo line is MERGED into the cargo line — the ammo name
+      // rides the goods line (the counts are not shown; the manifest's
+      // goods line already says how many balls fly per broadside).
+      setText('cargo-line', `${hold.ledgerLine()} · ${ammoName}`);
     }
     // v6: THE MARKET, on the HUD too — the trade as a market, not a port
     // call: Gull Rock buys tea at the named price, Spice Isle pays tea 25
@@ -222,6 +226,25 @@ export class UI {
     // the sea
     g.fillStyle = '#cfe4dc';
     g.fillRect(0, 0, W, H);
+    // v15: THE CHARTED SECTORS, INKED ON THE CHART — the charted % is a
+    // world object now, not just a number in the top bar. Each 55-unit
+    // sector the brig has sailed is a gold patch on the chart (sector
+    // col = id % 4, row = floor(id / 4); a sector is W/4 x H/4 px on
+    // this 156x108 chart), drawn behind the route lines so the route
+    // still reads over it. The staged tack shot shows 4 sectors (25%),
+    // the run shot 5 (31%) — the same numbers the top bar + run card
+    // carry, from the live state.
+    if (state.chart && state.chart.sectors && state.chart.sectors.length) {
+      const sw = W / CHART_COLS, sh = H / CHART_ROWS;
+      g.fillStyle = 'rgba(232,178,58,0.5)';
+      g.strokeStyle = 'rgba(122,92,46,0.7)';
+      g.lineWidth = 1;
+      for (const id of state.chart.sectors) {
+        const col = id % CHART_COLS, row = Math.floor(id / CHART_COLS);
+        g.fillRect(col * sw + 1, row * sh + 1, sw - 2, sh - 2);
+        g.strokeRect(col * sw + 1, row * sh + 1, sw - 2, sh - 2);
+      }
+    }
     g.strokeStyle = '#2a1a12';
     g.lineWidth = 2;
     g.strokeRect(1, 1, W - 2, H - 2);
@@ -385,8 +408,12 @@ export class UI {
     ];
     const crewEl = el('manifest-crew');
     if (crewEl) {
-      crewEl.innerHTML = crew.map(([name, role]) => (
-        `<div class="crew-row"><span class="crew-name">${name}</span><span class="crew-role">${role}</span></div>`
+      // v15: the roster is TWO rows of two names (4 -> 2 lines) — the crew
+      // system still reads as four named hands with their roles, two to a
+      // row (left pair + right pair, flex space-between).
+      const pairs = [[crew[0], crew[1]], [crew[2], crew[3]]];
+      crewEl.innerHTML = pairs.map((pair) => (
+        `<div class="crew-row">${pair.map(([name, role]) => `<span><span class="crew-name">${name}</span> — <span class="crew-role">${role}</span></span>`).join('')}</div>`
       )).join('');
     }
     const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[ammo] || 'CHAIN SHOT';
@@ -415,10 +442,17 @@ export class UI {
     // computed factors — reload 6.5−0.4/gun, turn 0.75+0.05/sail, mend
     // 0.8×crew×repair). The old two-line summary (stations + effects)
     // becomes three countable rows.
-    setText('manifest-station-guns', `GUNS — ${stations.guns} HANDS · RELOAD ${rl}s`);
-    setText('manifest-station-sails', `SAILS — ${stations.sails} HANDS · TURN ×${turn}`);
-    setText('manifest-station-repair', `REPAIR — ${stations.repair} HANDS · MEND ${mend}/s`);
-    setText('manifest-speed-guns', hold.speedVsGunsLine());
+    // v15: back to TWO lines — the hands line carries the allocation, the
+    // effects line carries the three real factors. The three rows were
+    // the densest block on the card; nothing is dropped, the same six
+    // numbers are still there, in two lines instead of three.
+    setText('manifest-station-guns', `STATIONS — GUNS ${stations.guns} · SAILS ${stations.sails} · REPAIR ${stations.repair}`);
+    setText('manifest-station-sails', `RELOAD ${rl}s · TURN ×${turn} · MEND ${mend}/s`);
+    // v15: the speed-vs-guns line is SHORT — "BALLS/BROADSIDE" no longer
+    // wraps to its own line (the v13 weak list); the goods line already
+    // says "/BROADSIDE". Same arithmetic as hold.speedVsGunsLine().
+    const sgPct = Math.round((1 - hold.loadFactor) * 100);
+    setText('manifest-speed-guns', `SPEED vs GUNS · ${hold.crates}/24 · −${(hold.crates * CRATE_KN).toFixed(1)} KN (−${sgPct}%) · ${hold.ballsPerBroadside} BALLS`);
     // v13: THE MARKET & SHIPYARD SCREEN. The ledger shot shows the port
     // as a screen, not a line: the market (the real prices the sim pays),
     // the shipyard (the yard's offers with their prices and effects, and
@@ -426,18 +460,24 @@ export class UI {
     // in). The yard call comes from state.shipyard (the record's port
     // call); without one, the screen shows the yard's offers as they stand.
     setText('manifest-shipyard-label', 'GULL ROCK — MARKET & SHIPYARD');
-    setText('manifest-market', `MARKET — GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
-    // v8: one line, not two — the two-line wrap cost the log goals the
-    // frame. Same real arithmetic, shorter words.
-    setText('manifest-market-choice', `SELL NOW AT ${GULL_ROCK_TEA_PRICE}, OR HOLD FOR ${TEA_PRICE} — +${TEA_PRICE - GULL_ROCK_TEA_PRICE} A CRATE`);
+    // v15: the "MARKET — " prefix is CUT (the label above already says
+    // MARKET & SHIPYARD) and the market-choice line is CUT (the prices
+    // already say sell-now vs hold — the choice is the numbers). Same
+    // prices, one line instead of two.
+    setText('manifest-market', `GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
     const yard = state && state.shipyard;
     const slotsFitted = yard ? yard.bought.filter((b) => b.item === 'CANNON SLOT').length : 0;
     setText('manifest-shipyard-slots', slotsFitted > 0
       ? `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — FITTED ×${slotsFitted}`
       : `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — 2 AVAILABLE`);
-    setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} GOLD +${HULL_REPAIR_AMOUNT} HULL · SAILCLOTH ${SAILCLOTH_PRICE} GOLD +${SAILCLOTH_AMOUNT} SAIL`);
+    // v15: the repairs line is SHORT — the +amounts no longer repeat the
+    // word they repair (HULL REPAIR +25, SAILCLOTH +20 — the item names
+    // already say it). Same prices, same amounts, one line.
+    setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} GOLD +${HULL_REPAIR_AMOUNT} · SAILCLOTH ${SAILCLOTH_PRICE} GOLD +${SAILCLOTH_AMOUNT}`);
+    // v15: the port line is SHORT — "SOLD 4 TEA +80 GOLD", not "4 CRATES
+    // TEA SOLD". Same numbers, one line.
     setText('manifest-port', yard
-      ? `LAST PORT — ${yard.port}: ${yard.sold} CRATES TEA SOLD +${yard.gold} GOLD`
+      ? `LAST PORT — ${yard.port} · SOLD ${yard.sold} TEA +${yard.gold} GOLD`
       : `NEXT PORT — GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
     // v8: MORALE, on the manifest — the crew's state, a real sim value.
     const mm = state && state.morale != null ? state.morale : 70;
@@ -447,13 +487,18 @@ export class UI {
     // new panel. The charted % (sectors sailed / 16, goal 30%), the
     // contract progress (parts done / 4, the name), and the four parts
     // with their ✓ marks. All from the live state, never invented.
+    // v15: two lines — the contract + its parts are one line (above).
     const ch = state && state.chart;
     const ct = state && state.contract;
     if (ch) setText('manifest-charted', `CHARTED ${chartedPct(ch)}% / ${CHART_GOAL_PCT}% — ${ch.sectors.length} SECTORS`);
     if (ct) {
-      setText('manifest-contract', `CONTRACT ${contractDone(ct)}/${contractTotal(ct)} · ${ct.name}`);
-      const partsLine = ct.parts.map((p) => `${p.short}${p.done ? ' ✓' : ''}`).join(' · ');
-      setText('manifest-contract-parts', partsLine);
+      // v15: the contract is ONE line (2 -> 1) — the count + the four
+      // parts with their checks. The contract's NAME still rides the
+      // cover strip and the run card; the manifest carries the parts.
+      // The parts are separated by spaces (their ✓ marks are the
+      // separators) so the ~57-char line fits the 540px card at 16px.
+      const partsLine = ct.parts.map((p) => `${p.short}${p.done ? ' ✓' : ''}`).join(' ');
+      setText('manifest-contract', `CONTRACT ${contractDone(ct)}/${contractTotal(ct)} · ${partsLine}`);
     }
     // the captain's log: three goals with their live state
     const goals = this.captainsLog(hold, storm, brig || { x: 0, z: 0 });

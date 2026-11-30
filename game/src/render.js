@@ -947,8 +947,13 @@ export class Renderer {
     const tex = new T.CanvasTexture(c);
     tex.colorSpace = T.SRGBColorSpace;
     const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
-    sprite.scale.set(6.5, 1.6, 1);
-    sprite.position.y = 10; // above the masthead (~8.7)
+    // v15: the label is SMALLER (6.5x1.6 -> 5.6x1.4) and shifted LEFT
+    // (x = -1.2) — on the cover shot it was clipped at the right frame
+    // edge (v14 weak list (l)); all four staged cameras look roughly
+    // N/NW, so screen-right always has a +x component and a -x offset
+    // moves the tag left on every shot. The text still reads in full.
+    sprite.scale.set(5.6, 1.4, 1);
+    sprite.position.set(-1.2, 10, 0); // above the masthead (~8.7), nudged left
     grp.add(sprite);
     grp.visible = false;
     this.scene.add(grp);
@@ -1227,6 +1232,13 @@ export class Renderer {
       const res = state.ships.resolute;
       const show = res && res.hull > 0;
       this.prizeRing.group.visible = !!show;
+      // v15: the label hides when the leg-end card is up — on the run
+      // shot the card covered its "M" ("ARKED PRIZE", v14 weak list
+      // (m)). The ring stays (it is on the water, below the card); the
+      // label comes back when the card hides (next leg).
+      const endEl = document.getElementById('screen-end');
+      const endUp = !!(endEl && !endEl.classList.contains('hidden'));
+      if (this.prizeRing.sprite) this.prizeRing.sprite.visible = !!show && !endUp;
       if (show) {
         const bob = Math.sin(state.time * 2) * 0.12;
         this.prizeRing.group.position.set(res.x, swell.heightAt(res.x, res.z) + 0.15 + bob, res.z);
