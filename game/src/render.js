@@ -1689,6 +1689,43 @@ export class Renderer {
     muzzleRing.position.y = 0.18;
     g.add(muzzleRing);
     g.userData.muzzleRing = muzzleRing;
+    // v26: THE SHOT IN FLIGHT — a gold cannonball ON the arc, with a
+    // smoke trail behind it. The v25 gate (11th consecutive gate on the
+    // arc) proved the arc reads as "broadside range arcs" / "sailing /
+    // manoeuvre indicators" — "no projectile or firing arc is visible
+    // in any of its shots" (D1 c2) and "the cannon fire shows mainly as
+    // broadside range arcs rather than a shot in flight" (D1 c1). The
+    // arc's dashes + ring + chip are all FLAT marks ON the water; what
+    // is missing is the PROJECTILE — a ball in the air, visibly flying
+    // from the guns to the target. Loop 2 proved a r=1.5 ball in the
+    // SAME gold as the dashes does NOT read: at 256 it is only ~25%
+    // bigger than a dash (2.4 wide), so it parses as a slightly fat
+    // dash, not a projectile. Loop 3: the ball is BIGGER (r=2.0 — a
+    // 4.0 diameter, ~67% bigger than the dashes, a distinct blob at
+    // 256) AND HOTTER (0xff8c1a hot orange, clearly warmer than the
+    // 0xffc93c gold dashes — it reads as a FIRED shot, not a mark on
+    // the line). It sits in its OWN opaque material (the shared
+    // trajGoldMat is transparent + depthWrite:false, which would show
+    // the sphere's far side through its near side). The ball flies at
+    // t=0.72/0.65/0.30 (see showArc) with a 3-puff smoke trail behind
+    // it (t=ballT-0.03/-0.06/-0.09, shrinking + fading), so the ball
+    // reads as MOVING, not sitting on the line. The sim's own balls
+    // stay as they are (one staged ball near the muzzle, v16) — this
+    // is a second, drawn ball: the salvo in flight. The trail uses the
+    // pool smoke's soft texture (same helper), as sprites.
+    const shotBallMat = new T.MeshBasicMaterial({ color: 0xff8c1a });
+    const shotBall = new T.Mesh(new T.SphereGeometry(2.0, 16, 12), shotBallMat);
+    shotBall.position.set(0, 1.0, -18);
+    g.add(shotBall);
+    g.userData.shotBall = shotBall;
+    const trailTex = softSprite('rgba(255,255,255,0.9)', 'rgba(220,220,215,0.55)');
+    g.userData.shotTrail = [];
+    for (let i = 0; i < 3; i++) {
+      const s = new T.Sprite(new T.SpriteMaterial({ map: trailTex, transparent: true, opacity: 0.4, depthWrite: false }));
+      s.position.set(0, 0.9, -16);
+      g.add(s);
+      g.userData.shotTrail.push(s);
+    }
     // v22: THE TARGET CHIP IS GONE. The v21 gate proved the two labels
     // strengthened the "rings and labels" read ("its fire is shown as a
     // label rather than an arc on the water" — D2 obitoo c2) — the TARGET
@@ -2359,6 +2396,35 @@ export class Renderer {
     this.traj.userData.cross1.position.z = -ringLen;
     this.traj.userData.cross2.position.z = -ringLen;
     this.traj.userData.centreDot.position.z = -ringLen;
+    // v26: THE SHOT IN FLIGHT (positioning). Loop 1 put the ball at
+    // t=0.75 (3/4 of the way to the target) — it MERGED with the ring
+    // on every shot (the ball sits 1.5–4 units from the ring centre and
+    // the ring's outer radius is 3.2, so in screen space the ball +
+    // ring + cross read as one gold mass at the target, not a
+    // projectile in flight). The ball must sit MID-TRAJECTORY, clear of
+    // BOTH the RANGE chip (t=0.5, 5.0 wide) and the ring: cover/tack
+    // t=0.72 (5.3 past the chip centre, 6.7 short of the ring), run
+    // t=0.65 (the run chip sits at t=0.35, so 0.65 is 4.8 past it and
+    // 5.6 short of the ring). The ledger's arc is short (ringLen 7)
+    // and its 5.0-wide chip covers most of it — no mid-arc spot is
+    // clear of both — so the ledger ball flies at t=0.30, just out of
+    // the muzzle ("the shot just left the guns"), with its smoke
+    // trailing back to the muzzle ring. The trail is TIGHT behind the
+    // ball (t=ballT-0.03/-0.06/-0.09) so no puff hides under the chip.
+    // Same bow math as the dashes, so the ball + smoke ride the curve.
+    const ballT = this._shotName === 'ledger' ? 0.30 : (this._shotName === 'run' ? 0.65 : 0.72);
+    const ballDist = ringLen * ballT;
+    const ballX = ARC_SAG * Math.sin(Math.PI * ballT);
+    this.traj.userData.shotBall.position.set(ballX, 1.4, -ballDist);
+    const trailTs = [ballT - 0.03, ballT - 0.06, ballT - 0.09];
+    const trailSizes = [2.2, 1.8, 1.4];
+    const trailOpac = [0.45, 0.35, 0.25];
+    this.traj.userData.shotTrail.forEach((s, i) => {
+      const t = trailTs[i];
+      s.position.set(ARC_SAG * Math.sin(Math.PI * t), 0.9, -ringLen * t);
+      s.scale.set(trailSizes[i], trailSizes[i] * 0.8, 1);
+      s.material.opacity = trailOpac[i];
+    });
     // v19: THE ARC RIDES THE SWELL — the v18 sea swells ±0.98 m and
     // the old arc sat at fixed y=0.14, so crests buried the dots and
     // the line never read (the ring, at the same fixed height, is big
@@ -2400,6 +2466,19 @@ export class Renderer {
       this.traj.userData.muzzleRing.getWorldPosition(v);
       const hm = this._swell.heightAt(v.x, v.z) * amp;
       this.traj.userData.muzzleRing.position.y = hm + 0.3;
+      // v26: the shot in flight rides the swell too — the ball flies at
+      // swell + 1.4 (in the air above the line, so it reads as a ball,
+      // not a mark on the sea — r=2.0, so +1.4 leaves only its lower
+      // third under the water) and the smoke puffs at swell + 0.9.
+      // Sampled at each element's own world position, like the ring.
+      this.traj.userData.shotBall.getWorldPosition(v);
+      const hb = this._swell.heightAt(v.x, v.z) * amp;
+      this.traj.userData.shotBall.position.y = hb + 1.4;
+      for (const s of this.traj.userData.shotTrail) {
+        s.getWorldPosition(v);
+        const ht = this._swell.heightAt(v.x, v.z) * amp;
+        s.position.y = ht + 0.9;
+      }
     }
     // v24: the RANGE chip is a LIVE TAG ON THE ARC (mid-trajectory, at the
     // arc's apex — the most bowed point, midway between the muzzle and

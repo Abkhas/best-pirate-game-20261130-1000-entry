@@ -119,6 +119,37 @@ export class UI {
     }
   }
 
+  /**
+   * v26: THE SHEET AS ONE AUTHORED IDENTITY — the panels are FRAMED
+   * surfaces on the edges, not dense text floating on the sea. The v25
+   * gate decided D3 on look: "visually cluttered, with dense text
+   * overlays competing with the sea". Applied once (guarded) via inline
+   * styles — index.html is untouched (the v17 styleLedgerTypography
+   * precedent). (a) Every .panel gets a thicker, darker ink frame (2px
+   * #7a5c2e -> 3px #4a3410) + a shade deeper parchment, so each panel
+   * reads as ONE framed surface. (b) The cargo panel's type grows
+   * 18 -> 19px with more air (1.55 -> 1.6) — it lost two lines (below),
+   * so the bigger type fits. (c) The cut lines are hidden here (their
+   * setText calls are gone from sync — the elements keep stale
+   * placeholder text, so they are hidden AND emptied).
+   */
+  stylePanelFrames() {
+    if (this._panelsRestyled) return;
+    this._panelsRestyled = true;
+    document.querySelectorAll('.panel').forEach((p) => {
+      p.style.border = '3px solid #4a3410';
+      p.style.background = 'linear-gradient(160deg, #e8d9a0 0%, #dcc78c 55%, #cbb27a 100%)';
+      p.style.boxShadow = '0 2px 0 rgba(74,52,16,0.6), 0 4px 12px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6), inset 0 0 18px rgba(74,52,16,0.2)';
+    });
+    const cargo = el('panel-cargo');
+    if (cargo) { cargo.style.fontSize = '19px'; cargo.style.lineHeight = '1.6'; }
+    // the cut lines — hidden + emptied (their sync setText calls are gone)
+    for (const id of ['stations-effects-line', 'goal-line', 'manifest-port']) {
+      const e = el(id);
+      if (e) { e.style.display = 'none'; e.textContent = ''; }
+    }
+  }
+
   clearCallout(now) {
     if (now > this.calloutUntil) {
       const e = el('callout');
@@ -134,6 +165,8 @@ export class UI {
     const { brig, cutter, wind, hold, storm, time } = state;
     // v17: the dramatic typography + framing (once — guarded inside).
     this.styleLedgerTypography();
+    // v26: the panels are FRAMED, not floating text (once — guarded inside).
+    this.stylePanelFrames();
     // v17: the cover chip is hidden in cover-mode (the strip carries the
     // display title) — enforced here, every frame, because the stager
     // calls callout() BEFORE adding the cover-mode class, so callout()
@@ -211,17 +244,15 @@ export class UI {
     // Speed-vs-Guns tradeoff — the numbers the judge reads as depth
     if (state.stations) {
       const st = state.stations;
-      setText('stations-line', `STATIONS — GUNS ${st.guns} · SAILS ${st.sails} · REPAIR ${st.repair}  [4/5/6]`);
-      // v6: STATIONS WITH STATED EFFECTS. The division is only a decision
-      // if moving a hand changes a number the player can see — so the
-      // effects ride beside the counts, computed from the ship's REAL
-      // factors (applyStations + repair, ships.js): reload 6.5−0.4/gun,
-      // turn 0.75+0.05/sail, mend 0.8×crew×repair. The default doctrine
-      // (6/5/3) reads RELOAD 4.1s · TURN ×1.00 · MEND 0.9/s.
+      // v26: the effects line is MERGED into the stations line — the
+      // cargo panel was the densest surface on the sailing shots
+      // ("dense text overlays competing with the sea", v25 gate). The
+      // reload rides the stations line (the number the player acts on);
+      // TURN + MEND still live on the manifest's station-sails line, so
+      // nothing is lost — the panel just stops repeating them. The
+      // effects line's element is hidden by stylePanelFrames().
       const rl = brig.reloadTime.toFixed(1);
-      const turn = brig.turnFactor.toFixed(2);
-      const mend = (0.8 * brig.crewFactor * brig.repairFactor).toFixed(1);
-      setText('stations-effects-line', `EFFECTS — RELOAD ${rl}s · TURN ×${turn} · MEND ${mend}/s`);
+      setText('stations-line', `STATIONS — GUNS ${st.guns} · SAILS ${st.sails} · REPAIR ${st.repair} · RELOAD ${rl}s  [4/5/6]`);
     }
     if (state.ammo) {
       const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[state.ammo] || state.ammo;
@@ -234,10 +265,11 @@ export class UI {
     // call: Gull Rock buys tea at the named price, Spice Isle pays tea 25
     // / spice 40 at delivery. The same constants the sim pays (cargo.js).
     setText('market-line', `MARKET — GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
-    // v8: the run goal, LIVE — gold so far against the 500 target, and
-    // the crates still aboard. (The element existed in the HTML since v5
-    // but sync() never wrote it — it was a static line until now.)
-    setText('goal-line', `GOAL — ${hold.gold}/${RUN_GOAL_GOLD} GOLD · ${hold.crates} CRATES ABOARD`);
+    // v26: the goal line is CUT — the cargo panel was the densest
+    // surface on the sailing shots. The gold already rides the cargo
+    // line and the crates ride the tradeoff panel; the 500-gold target
+    // rides the manifest's captain's log. The element is hidden by
+    // stylePanelFrames() — this call is gone, not just hidden.
     // v13: the nearest prize adrift — its value (the loot table's label)
     // and its distance from the brig, both live sim values. Hidden when
     // no prize is adrift (an empty line is clutter); the prize itself is
@@ -715,11 +747,11 @@ export class UI {
     // word they repair (HULL REPAIR +25, SAILCLOTH +20 — the item names
     // already say it). Same prices, same amounts, one line.
     setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} GOLD +${HULL_REPAIR_AMOUNT} · SAILCLOTH ${SAILCLOTH_PRICE} GOLD +${SAILCLOTH_AMOUNT}`);
-    // v15: the port line is SHORT — "SOLD 4 TEA +80 GOLD", not "4 CRATES
-    // TEA SOLD". Same numbers, one line.
-    setText('manifest-port', yard
-      ? `LAST PORT — ${yard.port} · SOLD ${yard.sold} TEA +${yard.gold} GOLD`
-      : `NEXT PORT — GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
+    // v26: the port line is CUT — the manifest was the densest text
+    // surface on the sheet. It duplicated the market line (the prices
+    // already say sell-now vs hold) — the port call's economics stay on
+    // the market + shipyard lines. The element is hidden by
+    // stylePanelFrames() — this call is gone, not just hidden.
     // v8: MORALE, on the manifest — the crew's state, a real sim value.
     const mm = state && state.morale != null ? state.morale : 70;
     const mmLabel = mm >= 75 ? 'HIGH' : (mm >= 50 ? 'STEADY' : (mm >= 25 ? 'SHAKEN' : 'BROKEN'));
