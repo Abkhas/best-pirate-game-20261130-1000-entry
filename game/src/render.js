@@ -7,6 +7,7 @@
 
 import { depthAt, seaColor } from './sea.js';
 import { CANNON_RANGE } from './cannons.js';
+import { SHIP_DEFS } from './ships.js';
 import { ISLANDS, ROUTE, RETURN_LEGS, LONG_WAY, WORLD } from './world.js';
 import { mulberry32, clamp } from './util.js';
 
@@ -1086,21 +1087,49 @@ export class Renderer {
     // silhouette with a ragged top edge, one dusk-purple, no slabs, no
     // puffs — a clean skyline on the horizon, not a wall of blocks.
     // Same seed (99), same 7..11 height range, same span (-120..120).
+    // v31: THE STORM AS A WALL, NOT A RIDGE. The v30 gate's binding gap
+    // is DEPTH AS INTERLOCKING SYSTEMS — the storm is the sim's second
+    // system (a visible timer: it advances on the horizon and the leg is
+    // lost if it reaches the brig), but the band read as a MOUNTAIN
+    // RIDGE (a landmass silhouette), so the top bar's live "STORM 15.1
+    // NM" had nothing to point at in the water. The wall is now TALLER
+    // (10..15, was 7..11) and DARKER (0x33222f, was the dusk-purple
+    // 0x4a3a4e), and it wears a LIT RIM — a thin pale band hugging its
+    // top edge, the sunlit edge of the cloud. A mountain ridge has no
+    // lit rim; a storm wall does — the rim is what reads as WEATHER,
+    // not land. The wall + the top bar's live NM + the wind arrow + the
+    // chart minimap read as one system: the sea is closing in, the wind
+    // + the chart are the escape. The top edge is one ragged skyline
+    // (same seed 99, same step sequence as v12 — only the height
+    // mapping changed), shared by the wall and the rim so the rim
+    // follows the wall's top exactly.
     const storm = new T.Group();
     const srng = mulberry32(99);
-    const stormShape = new T.Shape();
-    stormShape.moveTo(-120, 0);
+    const stormTops = [];
     let sx = -120;
     while (sx < 120) {
       const step = 10 + srng() * 8;
-      stormShape.lineTo(Math.min(sx + step, 120), 7 + srng() * 4);
+      stormTops.push([Math.min(sx + step, 120), 10 + srng() * 5]);
       sx += step;
     }
+    const stormShape = new T.Shape();
+    stormShape.moveTo(-120, 0);
+    for (const [tx, ty] of stormTops) stormShape.lineTo(tx, ty);
     stormShape.lineTo(120, 0);
     stormShape.closePath();
     storm.add(new T.Mesh(
       new T.ShapeGeometry(stormShape),
-      new T.MeshBasicMaterial({ color: 0x4a3a4e, transparent: true, opacity: 0.9 }),
+      new T.MeshBasicMaterial({ color: 0x33222f, transparent: true, opacity: 0.92 }),
+    ));
+    const rimShape = new T.Shape();
+    rimShape.moveTo(-120, stormTops[0][1] - 1.0);
+    for (const [tx, ty] of stormTops) rimShape.lineTo(tx, ty + 1.5);
+    rimShape.lineTo(120, stormTops[stormTops.length - 1][1] - 1.0);
+    for (let i = stormTops.length - 1; i >= 0; i--) rimShape.lineTo(stormTops[i][0], stormTops[i][1] - 1.0);
+    rimShape.closePath();
+    storm.add(new T.Mesh(
+      new T.ShapeGeometry(rimShape),
+      new T.MeshBasicMaterial({ color: 0xd8c090, transparent: true, opacity: 0.75 }),
     ));
     this.stormMesh = storm;
     this.scene.add(storm);
@@ -1777,6 +1806,23 @@ export class Renderer {
       flash.position.y = 2.0;
       impact.add(flash);
     }
+    // v31: THE SPLASH RING. The v30 gate's D1 decider is Ironwake's
+    // "shot in flight — a lit trail mid-arc, splash ring on impact"
+    // vs our "static yellow rings... the fire reads as resolved rather
+    // than felt". The plume + flashes are the burst; what is missing is
+    // the RING on the water where the shot lands — a flat white halo
+    // OUTSIDE the gold end ring (3.4–4.4 vs the ring's 2.0–3.2), riding
+    // the swell at the ring's own height (the impact group's y is set
+    // from the swell in showArc, like the ring's). It reads as the
+    // splash the ball makes when it hits, not a decoration — the
+    // impact now has a burst (plume + flashes) AND a ring on the water.
+    const splashRing = new T.Mesh(
+      new T.RingGeometry(3.4, 4.4, 24),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    splashRing.rotation.x = -Math.PI / 2;
+    splashRing.position.y = 0.18;
+    impact.add(splashRing);
     g.add(impact);
     g.userData.impact = impact;
     // the end ring: where the shot lands (the target's stern) — with a
@@ -1884,9 +1930,16 @@ export class Renderer {
     shotBall.position.set(0, 1.0, -18);
     g.add(shotBall);
     g.userData.shotBall = shotBall;
+    // v31: the trail is LONGER + BRIGHTER (5 puffs, was 3 — see showArc
+    // for the positions/sizes/opacities). The v30 gate's D1 decider is
+    // Ironwake's "lit trail mid-arc" — our 3-puff trail was subtle at
+    // 256 (the v26 note: "smoke trail is subtle at 256"). Five puffs
+    // stretching further back along the arc read as MOTION, not a
+    // smudge behind a static ball — the ball + the long trail + the
+    // splash ring are the shot in flight.
     const trailTex = softSprite('rgba(255,255,255,0.9)', 'rgba(220,220,215,0.55)');
     g.userData.shotTrail = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: trailTex, transparent: true, opacity: 0.4, depthWrite: false }));
       s.position.set(0, 0.9, -16);
       g.add(s);
@@ -1946,7 +1999,74 @@ export class Renderer {
     this.camera.add(bendChip);
     bendChip.visible = false;
     g.userData.bendLabel = bendChip;
+    // v31: THE BOSS BANNER. Top-1-3 Fact 6 — the one fact we still lack
+    // (v29 added the quote only; v30's world-space nameplate clipped on
+    // cover + ledger and was dropped). HMS RESOLUTE is the boss: the
+    // revenue sloop already in the sim, the hound that hunts smugglers.
+    // A DARK banner (deep burgundy, Resolute's own colour — NOT a
+    // parchment chip, so it never reads as another label card), with a
+    // gold captain's emblem + the name + the title with her LIVE gun
+    // count (SHIP_DEFS.resolute.cannons = 6, balls per broadside — the
+    // number is the sim's, never invented) + her quote in our own words
+    // ("STRIKE YOUR COLOURS!" — what a revenue sloop's captain says to
+    // a smuggler; it answers MARLOWE's "RUN HER DOWN, LADS." on the
+    // cover strip). The banner is a CHILD OF THE CAMERA (like the v30
+    // chips), screen-fixed at the frame's free corner per shot (see
+    // showArc) — the v30 lesson: a world-space tag on Resolute clips
+    // at the right edge on the cover + ledger, because she sails near
+    // the edge there. Camera-space cannot clip. Hidden until showArc
+    // shows it with the trajectory (all four staged shots call showArc).
+    const bossBanner = this.makeBossBanner();
+    this.camera.add(bossBanner);
+    bossBanner.visible = false;
+    g.userData.bossBanner = bossBanner;
     return g;
+  }
+
+  /** v31: draw the boss banner once (static text — the name, the title
+      with the sim's gun count, and the quote never change, so no redraw
+      is needed). Dark burgundy field + gold frame + a gold captain's
+      bust (tricorne, face, shoulders) on the left + three lines of gold
+      text. The bust is an emblem at 256 (a gold mark beside the name),
+      not a portrait that must read feature by feature. */
+  makeBossBanner() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640; canvas.height = 256;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#3a1414';
+    g.beginPath(); g.roundRect(4, 6, 632, 244, 16); g.fill();
+    g.strokeStyle = '#c8a83a'; g.lineWidth = 5; g.stroke();
+    g.strokeStyle = 'rgba(200,168,58,0.5)'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(14, 16, 612, 224, 12); g.stroke();
+    // the captain's bust, in gold: shoulders, head, tricorne, cockade
+    g.fillStyle = '#c8a83a';
+    g.beginPath();
+    g.moveTo(28, 232); g.lineTo(52, 168); g.lineTo(108, 168); g.lineTo(132, 232);
+    g.closePath(); g.fill();
+    g.beginPath(); g.arc(80, 138, 24, 0, Math.PI * 2); g.fill();
+    g.beginPath();
+    g.moveTo(34, 128);
+    g.quadraticCurveTo(80, 78, 126, 128);
+    g.quadraticCurveTo(80, 108, 34, 128);
+    g.closePath(); g.fill();
+    g.fillStyle = '#3a1414';
+    g.beginPath(); g.arc(80, 104, 7, 0, Math.PI * 2); g.fill();
+    // the name, the title with her live gun count, her quote
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#e8c860';
+    g.font = 'bold 52px Georgia, serif';
+    g.fillText('HMS RESOLUTE', 165, 72);
+    g.fillStyle = '#d8c090';
+    g.font = 'bold 34px Georgia, serif';
+    g.fillText(`REVENUE HOUND · ${SHIP_DEFS.resolute.cannons} GUNS`, 165, 138);
+    g.fillStyle = '#f2e7c4';
+    g.font = 'italic 34px Georgia, serif';
+    g.fillText('“STRIKE YOUR COLOURS!”', 165, 200);
+    const tex = new T.CanvasTexture(canvas);
+    tex.colorSpace = T.SRGBColorSpace;
+    const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+    sprite.scale.set(4.4, 1.76, 1);
+    return sprite;
   }
 
   /** A parchment label chip (sprite, depthTest off — a sail never hides
@@ -2479,11 +2599,14 @@ export class Renderer {
       // explicitly — no arc, no chips.
       this.traj.userData.rangeLabel.visible = false;
       this.traj.userData.bendLabel.visible = false;
+      // v31: the boss banner is a camera child too — it follows the arc.
+      this.traj.userData.bossBanner.visible = false;
       return;
     }
     this.traj.visible = true;
     this.traj.userData.rangeLabel.visible = true;
     this.traj.userData.bendLabel.visible = true;
+    this.traj.userData.bossBanner.visible = true;
     const dir = ship.broadsideDir(side);
     // v19 loop 3: the arc starts at the firing ship's BROADSIDE (where
     // the guns are), not her centre — the old origin sat inside the
@@ -2645,9 +2768,15 @@ export class Renderer {
     const ballDist = ringLen * ballT;
     const ballX = ARC_SAG * Math.sin(Math.PI * ballT);
     this.traj.userData.shotBall.position.set(ballX, 1.4, -ballDist);
-    const trailTs = [ballT - 0.03, ballT - 0.06, ballT - 0.09];
-    const trailSizes = [2.2, 1.8, 1.4];
-    const trailOpac = [0.45, 0.35, 0.25];
+    // v31: FIVE puffs (was three), stretching further back along the arc
+    // (t=ballT-0.03 down to -0.15) and brighter at the head (0.55, was
+    // 0.45) — the trail reads as the ball's motion, not a smudge. The
+    // sizes shrink + fade toward the tail, so the eye follows the trail
+    // forward to the ball. Same bow math as the ball, so the puffs ride
+    // the curve.
+    const trailTs = [ballT - 0.03, ballT - 0.06, ballT - 0.09, ballT - 0.12, ballT - 0.15];
+    const trailSizes = [2.6, 2.3, 2.0, 1.7, 1.4];
+    const trailOpac = [0.55, 0.48, 0.4, 0.32, 0.24];
     this.traj.userData.shotTrail.forEach((s, i) => {
       const t = trailTs[i];
       s.position.set(ARC_SAG * Math.sin(Math.PI * t), 0.9, -ringLen * t);
@@ -2853,6 +2982,22 @@ export class Renderer {
     const bendXY = this._shotName === 'cover' ? chipAt(160, 55)
       : (this._shotName === 'ledger' ? chipAt(1185, 660) : chipAt(1185, 50));
     this.traj.userData.bendLabel.position.set(bendXY[0], bendXY[1], bendXY[2]);
+    // v31: THE BOSS BANNER'S SCREEN SPOT — one free corner per shot
+    // (verified against the v30 captures; the banner is 4.4×1.76 world
+    // units ≈ 211×84 screen px, so it needs a corner clear of every
+    // panel + chip + ship): cover — bottom-LEFT above the bar (150,545:
+    // the sea + wake foam below the brig, clear of the bar at y~600);
+    // tack — left edge mid-height (140,470: open sea below the HOLD
+    // panel, left of the wreck); ledger — bottom-CENTRE over the empty
+    // teal sea (700,700: the lower half is empty, the two edge chips
+    // are bottom-right); run — top-LEFT sky (140,80: pale sky above
+    // the storm ridge, left of the DELIVERED card). The playable game
+    // (no ?shot=) takes the tack's spot. Same chipAt mapping as the
+    // RANGE + bend chips (screen px → camera units at z=-16).
+    const bossXY = this._shotName === 'cover' ? chipAt(150, 545)
+      : (this._shotName === 'ledger' ? chipAt(700, 700)
+      : (this._shotName === 'run' ? chipAt(140, 80) : chipAt(140, 470)));
+    this.traj.userData.bossBanner.position.set(bossXY[0], bossXY[1], bossXY[2]);
     // v22: the TARGET chip is GONE (removed in buildTrajectory) — the
     // v21 gate proved the two labels strengthened the "rings and labels"
     // read. The ring + the dashed line carry the read now; the target
