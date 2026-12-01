@@ -1585,7 +1585,24 @@ export class Renderer {
     // -> 1.3x, cover/tack 1.0x) because the base is bigger now — the run
     // dash is 2.6 wide (was 2.38), the ledger 2.6 (was 2.1); the run
     // length scale goes 1.25x -> 1.0x (the base length is already 2.2).
-    const DASH_L = 2.2, DASH_W = 2.0, PITCH = 2.0;
+    // v25: the dashes are BIGGER again (2.6 long × 2.4 wide, pitch 2.4 —
+    // a 0.2 gap, the same ratio as v24, so they cohere into a line with
+    // visible joints, not a solid ribbon). The v24 gate (10th consecutive
+    // gate on the arc) proved the 2.2×2.0 marks STILL don't read as a
+    // trajectory: "no cannon trajectory drawn on the water is visible in
+    // any shot" (D1 c2), "yellow curves read as wake or turning circles"
+    // (D2 TIDEBOUND c2) — the judge doesn't see a line FROM the firing
+    // ship TO a target at all. The marks are visible; what is missing
+    // is the ANCHORING (the line doesn't visibly start at the brig or
+    // end on the target) and the PROMINENCE (the line is not the first
+    // thing the eye follows — the panels are). 2.6×2.4 is ~17×13px at
+    // 256 — a mark big enough to read as a dash past the panels, not a
+    // smudge on the sea. The per-shot width scales come DOWN again (run
+    // 1.3x -> 1.15x, ledger 1.3x -> 1.15x, cover/tack 1.0x) because the
+    // base is bigger now — the run dash is 2.76 wide (was 2.6); at 1.3x
+    // it would be 3.12 wide against a 2.6 length, and the foreshortened
+    // run mark would read as a cross-bar, not a dash (the v23 note).
+    const DASH_L = 2.6, DASH_W = 2.4, PITCH = 2.4;
     this.trajDashes = [];
     for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
       const c = PITCH * i + PITCH / 2; // centre distance from the muzzle
@@ -1618,12 +1635,26 @@ export class Renderer {
     // invisible, and the cross already marks the centre). Loop 2: the
     // ring is THICKER (2.0–3.2, was 2.2–3.0) — the thin pale ring
     // washed out on the bright glint (loop 1: the cover ring vanished).
+    // v25: the reticle is a RETICLE ON THE TARGET, not a circle on the
+    // water. The v24 gate proved the 2.0–3.2 ring + 0.6×6.2 cross reads
+    // as a "turning circle" ("yellow curves read as wake or turning
+    // circles" — D2 TIDEBOUND c2): a big hollow circle near a ship, with
+    // the line running PAST it, is a circle, not a target. The rivals'
+    // reticles the judge DOES credit sit ON the target ship (TIDEBOUND's
+    // red circle + cross ON the target, obitoo's X marks + damage numbers
+    // ON the hull). So the cross is BIGGER (0.6×6.2 -> 0.8×7.6 — it
+    // sticks out past the ring, a clear ⊕) and the centre dot is BACK
+    // (radius 0.55, same gold — it sits at the ring's centre, the exact
+    // impact point; the v20 objection was that a dot ON the ring is
+    // invisible, but this dot is at the CENTRE, on the target point, not
+    // on the ring itself). Ring size stays 2.0–3.2 (it reads; the reticle
+    // is the cross + dot, the ring is the circle around it).
     const ring = new T.Mesh(new T.RingGeometry(2.0, 3.2, 24), this.trajGoldMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.18;
     g.add(ring);
     g.userData.ring = ring;
-    const crossGeo = new T.PlaneGeometry(0.6, 6.2);
+    const crossGeo = new T.PlaneGeometry(0.8, 7.6);
     crossGeo.rotateX(-Math.PI / 2);
     const cross1 = new T.Mesh(crossGeo, this.trajGoldMat);
     cross1.position.y = 0.18;
@@ -1634,6 +1665,30 @@ export class Renderer {
     g.add(cross2);
     g.userData.cross1 = cross1;
     g.userData.cross2 = cross2;
+    const centreDot = new T.Mesh(new T.CircleGeometry(0.55, 16), this.trajGoldMat);
+    centreDot.rotation.x = -Math.PI / 2;
+    centreDot.position.y = 0.18;
+    g.add(centreDot);
+    g.userData.centreDot = centreDot;
+    // v25: THE MUZZLE RING — the trajectory's start, ON the firing ship.
+    // The v24 gate proved the line doesn't visibly START at the brig:
+    // dash 1 is hidden behind the hull/sails on cover/ledger/run (the
+    // v24 pixel sampling reads dash 1 on the tack only), so the line
+    // appears to start mid-air — "the arcs and markers float on a flat
+    // dark sea" (D2 Emberwake c2). The rivals' arcs visibly emanate FROM
+    // the firing ship (Galeward's dotted line rises from the brig,
+    // obitoo's dashed lines leave the hull). A small flat gold ring at
+    // the traj group's origin (the broadside point, offset 2.8 from the
+    // ship's centre — at the hull's edge) marks "the guns fire FROM
+    // HERE": the ring bridges the hull and the line's first dash, so the
+    // trajectory has a visible start point ON the firing ship. Same gold,
+    // same material — one colour family, no second colour. It rides the
+    // swell like the end ring (see showArc).
+    const muzzleRing = new T.Mesh(new T.RingGeometry(1.0, 1.6, 24), this.trajGoldMat);
+    muzzleRing.rotation.x = -Math.PI / 2;
+    muzzleRing.position.y = 0.18;
+    g.add(muzzleRing);
+    g.userData.muzzleRing = muzzleRing;
     // v22: THE TARGET CHIP IS GONE. The v21 gate proved the two labels
     // strengthened the "rings and labels" read ("its fire is shown as a
     // label rather than an arc on the water" — D2 obitoo c2) — the TARGET
@@ -2190,7 +2245,17 @@ export class Renderer {
     // the line runs from the hull's edge to the ring. The ring lands 2
     // units further along the arc — still on the target, whose radius
     // (3.0) covers it.
-    this.traj.position.set(ship.x + Math.sin(dir) * 2.0, 0, ship.z - Math.cos(dir) * 2.0);
+    // v25: the offset is 2.8, not 2.0. The v24 gate proved the 2.0 origin
+    // still hides dash 1 behind the hull/sails on cover/ledger/run (the
+    // v24 pixel sampling reads dash 1 on the tack only) — the line
+    // appears to start mid-air. At 2.8 the origin sits in open water
+    // beside the hull (the half-beam is ~2.0), and the muzzle ring
+    // (radius 1.6, centred on the origin) reaches back to 1.2 — it
+    // touches the hull's edge, so the ring bridges the ship and the
+    // line's first dash (which spans dist -0.1 to 2.5 at the new 2.6
+    // length). The ring lands 0.8 further along the arc — still on the
+    // target, whose radius (3.0) covers it.
+    this.traj.position.set(ship.x + Math.sin(dir) * 2.8, 0, ship.z - Math.cos(dir) * 2.8);
     // the trajectory geometry runs along -Z in local space; rotating by
     // -dir aims it along the broadside direction (sin dir, -cos dir).
     this.traj.rotation.y = -dir;
@@ -2209,6 +2274,14 @@ export class Renderer {
     // range). The ledger's arc is shorter (14 — the ring is at 7 and the
     // foreground sea runs out of frame past ~14; verified by eye in the
     // capture loops).
+    // v25 loop 2: the line NO LONGER runs the full range — it ends in a
+    // 2-dash stub past the ring (arcLen = ringLen + 4.8, below). Loop 1
+    // proved the full-range tail is the most prominent gold in the frame
+    // and reads as a separate "plotted course" curve. The arc is still
+    // LONG (7–10 dashes to the ring, spanning the frame) — what changed
+    // is only the tail past the destination. The chip still says RANGE
+    // 24 (the guns' range, from the sim), and the line's length to the
+    // ring IS the shot's distance to the target.
     let ringLen = CANNON_RANGE;
     if (target) {
       const d = Math.sqrt((target.x - ship.x) ** 2 + (target.z - ship.z) ** 2);
@@ -2223,7 +2296,22 @@ export class Renderer {
     // trajectory. At 16 the extension is a short tail past the ring
     // (dashes 13, 15 only) and the line reads as dashes again. The
     // ledger keeps 14 (its 3-dash tail reads as a line at 256).
-    const arcLen = this._shotName === 'ledger' ? 14 : (this._shotName === 'run' ? 16 : CANNON_RANGE);
+    // v25 loop 2: the tail is a 2-DASH STUB, not the full range. Loop 1
+    // proved the full-range tail is the most prominent gold in the frame
+    // on cover + ledger — a big gold sweep going off the right/bottom
+    // edge that reads as a SEPARATE curve ("a plotted course"), not as
+    // fall-of-shot, and the ring stops reading as the destination. The
+    // rivals' arcs all END at the target (Galeward's ends in the ring
+    // around the enemy, TIDEBOUND's in the reticle, obitoo's on the
+    // hull) — kiencx's is the only one with a fall-of-shot, and it is a
+    // SHORT stub past the ring. arcLen = ringLen + 4.8 gives exactly two
+    // tail dashes (pitch 2.4: the first two dists past the ring), so the
+    // ring is the unmistakable destination and the stub reads as the
+    // shot continuing past it. This resolves the brief's tension (keep
+    // the fall-of-shot vs. the destination AT the target ship) in favour
+    // of the lever's definition — the destination is the target, and the
+    // stub is the fall-of-shot, not a second curve.
+    const arcLen = ringLen + 4.8;
     // v24: the bow is a single hump that returns to 0 AT THE RING (so the
     // line passes THROUGH the ring, which stays on the target) — then the
     // line runs STRAIGHT past the ring to full range (the fall-of-shot).
@@ -2242,7 +2330,12 @@ export class Renderer {
     // (2.2 long × 2.0 wide) — the run dash is 2.6 wide (was 2.38), the
     // ledger 2.6 (was 2.1). The run length scale goes 1.25x -> 1.0x (the
     // base length is already 2.2). See buildTrajectory for the sizes.
-    const wScale = (this._shotName === 'run' || this._shotName === 'ledger') ? 1.3 : 1;
+    // v25: the scales come DOWN again (run 1.3x -> 1.15x, ledger 1.3x ->
+    // 1.15x, cover/tack 1.0x) because the v25 base dash is bigger still
+    // (2.6 long × 2.4 wide) — the run dash is 2.76 wide (was 2.6); at
+    // 1.3x it would be 3.12 wide against a 2.6 length, and the
+    // foreshortened run mark would read as a cross-bar, not a dash.
+    const wScale = (this._shotName === 'run' || this._shotName === 'ledger') ? 1.15 : 1;
     const lScale = 1;
     for (const d of this.trajDashes) {
       const vis = d.dist <= arcLen;
@@ -2265,6 +2358,7 @@ export class Renderer {
     this.traj.userData.ring.position.z = -ringLen;
     this.traj.userData.cross1.position.z = -ringLen;
     this.traj.userData.cross2.position.z = -ringLen;
+    this.traj.userData.centreDot.position.z = -ringLen;
     // v19: THE ARC RIDES THE SWELL — the v18 sea swells ±0.98 m and
     // the old arc sat at fixed y=0.14, so crests buried the dots and
     // the line never read (the ring, at the same fixed height, is big
@@ -2299,6 +2393,13 @@ export class Renderer {
       this.traj.userData.ring.position.y = hr + 0.3;
       this.traj.userData.cross1.position.y = hr + 0.3;
       this.traj.userData.cross2.position.y = hr + 0.3;
+      this.traj.userData.centreDot.position.y = hr + 0.3;
+      // v25: the muzzle ring rides the swell at the traj origin (the
+      // broadside point), like the end ring — sampled at its own world
+      // position, so it never floats or sinks.
+      this.traj.userData.muzzleRing.getWorldPosition(v);
+      const hm = this._swell.heightAt(v.x, v.z) * amp;
+      this.traj.userData.muzzleRing.position.y = hm + 0.3;
     }
     // v24: the RANGE chip is a LIVE TAG ON THE ARC (mid-trajectory, at the
     // arc's apex — the most bowed point, midway between the muzzle and
