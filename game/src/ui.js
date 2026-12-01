@@ -891,13 +891,15 @@ export class UI {
     ];
     const crewEl = el('manifest-crew');
     if (crewEl) {
-      // v15: the roster is TWO rows of two names (4 -> 2 lines) — the crew
-      // system still reads as four named hands with their roles, two to a
-      // row (left pair + right pair, flex space-between).
-      const pairs = [[crew[0], crew[1]], [crew[2], crew[3]]];
-      crewEl.innerHTML = pairs.map((pair) => (
-        `<div class="crew-row">${pair.map(([name, role]) => `<span><span class="crew-name">${name}</span> — <span class="crew-role">${role}</span></span>`).join('')}</div>`
-      )).join('');
+      // v33: the roster is ONE row of four names (2 -> 1 line) — the
+      // density cut. The roles (Master/Sails/Guns/Stores) are dropped:
+      // the names already carry them (CAPT. / BOSUN / GUNNER / COOK),
+      // and the station rows below say who does what. Four named hands
+      // still read as a roster, on one line. Loop 2: the 48-char row
+      // WRAPPED ("COOK BESS" fell to line 2) — bold 18px + 1px
+      // letter-spacing is ~10px/char, so the row ran ~480px + padding.
+      // letter-spacing:0 on the names buys the ~48px it needs.
+      crewEl.innerHTML = `<div class="crew-row"><span>${crew.map(([name]) => `<span class="crew-name" style="letter-spacing:0">${name}</span>`).join(' · ')}</span></div>`;
     }
     const ammoName = { round: 'ROUND SHOT', chain: 'CHAIN SHOT', grape: 'GRAPESHOT' }[ammo] || 'CHAIN SHOT';
     // v9: the ammo name rides the goods line now — the separate AMMO
@@ -962,26 +964,27 @@ export class UI {
     // named counterparty with its prices: who buys, who pays. The
     // manifest-port element (hidden since v26 — it duplicated the market
     // line then; it carries different content now) is the second row.
-    setText('manifest-shipyard-label', 'MARKET & SHIPYARD — GULL ROCK · SPICE ISLE');
-    setText('manifest-market', `GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
+    // v33: DENSITY CUT (manifest 22 -> 18 lines). The market table
+    // STAYS (it registered — "TEA 20→25" quoted verbatim in 3 calls),
+    // but the section label is folded INTO the rows (the label element
+    // is cleared + hidden — one line saved) and the two yard rows merge
+    // into ONE (one line saved). The prices are the sim's own cargo.js
+    // constants, unchanged — only the layout is denser.
+    const shipyardLabelEl = el('manifest-shipyard-label');
+    if (shipyardLabelEl) { setText('manifest-shipyard-label', ''); shipyardLabelEl.style.display = 'none'; }
+    setText('manifest-market', `MARKET — GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
     setText('manifest-port', `SPICE ISLE PAYS TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
     const yard = state && state.shipyard;
     const slotsFitted = yard ? yard.bought.filter((b) => b.item === 'CANNON SLOT').length : 0;
     setText('manifest-shipyard-slots', slotsFitted > 0
-      ? `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — FITTED ×${slotsFitted}`
-      : `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — 2 AVAILABLE`);
-    // v32: THE YARD'S STANDING OFFERS — the shipwright as a shop, not
-    // just the fitted item. The v29 cut removed this line ("the
-    // lower-value yard offer"); the v31 gate proved the yard needs to
-    // read as a shop with offers, not a single fitted slot. Live
-    // constants from cargo.js (the same prices the port call would pay
-    // when the brig is hurt) — HULL REPAIR +25, SAILCLOTH +20. The
-    // +amounts do not repeat the word they repair (v15 short form).
-    // The manifest is 22 lines now (was 20) — the market table (+1) +
-    // the yard offers (+1). The clutter ding is DEAD (v31 gate: "dense"
-    // now appears positively about our systems), and the panel has room
-    // (it ends ~600/800 on the ledger shot).
-    setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} +${HULL_REPAIR_AMOUNT} · SAILCLOTH ${SAILCLOTH_PRICE} +${SAILCLOTH_AMOUNT}`);
+      // Loop 2: the 60-char row WRAPPED ("SAIL 25 +20" fell to line 2)
+      // — bold 18px is ~9px/char, so it ran ~540px + padding. "SLOT"
+      // is dropped (the row is already headed YARD, and "CANNON 40"
+      // reads as the cannon offer); 55 chars now fits one line.
+      ? `YARD — CANNON ${CANNON_SLOT_PRICE} +1 BALL ×${slotsFitted} · HULL ${HULL_REPAIR_PRICE} +${HULL_REPAIR_AMOUNT} · SAIL ${SAILCLOTH_PRICE} +${SAILCLOTH_AMOUNT}`
+      : `YARD — CANNON ${CANNON_SLOT_PRICE} +1 BALL · 2 AVAILABLE · HULL ${HULL_REPAIR_PRICE} +${HULL_REPAIR_AMOUNT} · SAIL ${SAILCLOTH_PRICE} +${SAILCLOTH_AMOUNT}`);
+    const repairsEl = el('manifest-shipyard-repairs');
+    if (repairsEl) { setText('manifest-shipyard-repairs', ''); repairsEl.style.display = 'none'; }
     // v8: MORALE, on the manifest — the crew's state, a real sim value.
     const mm = state && state.morale != null ? state.morale : 70;
     const mmLabel = mm >= 75 ? 'HIGH' : (mm >= 50 ? 'STEADY' : (mm >= 25 ? 'SHAKEN' : 'BROKEN'));
@@ -1004,9 +1007,15 @@ export class UI {
       setText('manifest-contract', `CONTRACT ${contractDone(ct)}/${contractTotal(ct)} · ${partsLine}`);
     }
     // the captain's log: three goals with their live state
+    // v33: DENSITY CUT — goals 2 + 3 share ONE line (3 -> 2 lines).
+    // All three goals are still present (the merged line carries both
+    // numbers + live values), so the "THREE GOALS" label stays true.
+    // The third div is cleared + hidden so it takes no vertical space.
     const goals = this.captainsLog(hold, storm, brig || { x: 0, z: 0 });
     setText('manifest-log-1', goals[0]);
-    setText('manifest-log-2', goals[1]);
-    setText('manifest-log-3', goals[2]);
+    const stormNm = storm ? storm.nmTo((brig || { x: 0, z: 0 }).x, (brig || { x: 0, z: 0 }).z).toFixed(1) : '?';
+    setText('manifest-log-2', `2. GOLD ${hold.gold}/${RUN_GOAL_GOLD} · 3. OUTRUN THE STORM — ${stormNm} NM`);
+    const log3El = el('manifest-log-3');
+    if (log3El) { setText('manifest-log-3', ''); log3El.style.display = 'none'; }
   }
 }

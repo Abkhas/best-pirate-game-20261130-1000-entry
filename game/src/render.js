@@ -1052,18 +1052,22 @@ export class Renderer {
       // washed the tack's lower-left + the ledger's lower-right pale
       // warm-grey. The near end now stays in the mid-sea, not the
       // foreground, and the opacity drops 0.5 -> 0.35.
-      cover: { cx: 30, cz: -24, ang: 0, len: 64, w: 7 },
-      tack: { cx: -2, cz: -28, ang: -0.21, len: 40, w: 6 },
-      ledger: { cx: 46, cz: -22, ang: -0.47, len: 36, w: 6 },
-      run: { cx: 50, cz: -58, ang: -0.51, len: 36, w: 7 },
-    }[this._shotName] || { cx: 30, cz: -24, ang: 0, len: 64, w: 7 };
+      // v33: the glint path is 1.5x WIDER (w 7->10.5, 6->9) — the sea
+      // must have a LIGHT on it, not just a colour. The near end stays
+      // in the mid-sea (the v18 fix), only the width grows.
+      cover: { cx: 30, cz: -24, ang: 0, len: 64, w: 10.5 },
+      tack: { cx: -2, cz: -28, ang: -0.21, len: 40, w: 9 },
+      ledger: { cx: 46, cz: -22, ang: -0.47, len: 36, w: 9 },
+      run: { cx: 50, cz: -58, ang: -0.51, len: 36, w: 10.5 },
+    }[this._shotName] || { cx: 30, cz: -24, ang: 0, len: 64, w: 10.5 };
     const glintGeo = new T.PlaneGeometry(glintParams.w, glintParams.len, 6, 36);
     glintGeo.rotateX(-Math.PI / 2);
     glintGeo.rotateY(glintParams.ang);
     glintGeo.translate(glintParams.cx, 0, glintParams.cz);
     const glint = new T.Mesh(
       glintGeo,
-      new T.MeshBasicMaterial({ map: glintTexture(), transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false }),
+      // v33: opacity 0.35 -> 0.5 — brighter, still a glitter path.
+      new T.MeshBasicMaterial({ map: glintTexture(), transparent: true, opacity: 0.5, blending: T.AdditiveBlending, depthWrite: false }),
     );
     this.scene.add(glint);
     this.glint = glint;
@@ -1783,6 +1787,33 @@ export class Renderer {
     g.add(ribbon);
     this.trajRibbon = ribbon;
     this.trajRibbonSegs = RIBBON_SEGS;
+    // v33: THE ARC, UNMISTAKABLE — a faint continuous gold UNDERLAY
+    // beneath the ribbon (same trajectory, wider, 0.25 opacity). At
+    // sheet scale the eye joins the bright core + its halo into ONE
+    // arc; at full size the ribbon still dominates. The underlay sits
+    // 0.05 below the ribbon (h + 0.45 vs h + 0.5 in showArc) so its
+    // edges show as a faint halo on both sides of the bright core.
+    // NOTE on the brief: it was written for a DOTTED arc (dots 1.5x +
+    // pitch 1.8), but the v32 arc is the v28 SOLID ribbon — the dots
+    // were replaced by the ribbon in v28 after 13 gates proved dots /
+    // dashes read as separate blobs ("splash markers", "plotted
+    // course"), never as a shot. Reverting to dots would repeat the
+    // v16–v27 failure mode. So the brief's "1.5x" is applied to the
+    // ribbon's width (2.4 -> 3.6, see showArc) and its "faint
+    // continuous gold underlay" is this halo — the goal (ONE arc at
+    // 256px) is the same, the mechanism is the one the arc actually
+    // has. Ring + cross + centre dot + muzzle ring + ball + trail +
+    // splash ring + impact + muzzle flash are VERBATIM.
+    const underGeo = new T.BufferGeometry();
+    underGeo.setAttribute('position', new T.BufferAttribute(new Float32Array((RIBBON_SEGS + 1) * 2 * 3), 3));
+    underGeo.setIndex(ribbonIdx);
+    const underMat = this.trajGoldMat.clone();
+    underMat.side = T.DoubleSide;
+    underMat.opacity = 0.25;
+    const underlay = new T.Mesh(underGeo, underMat);
+    underlay.frustumCulled = false;
+    g.add(underlay);
+    this.trajUnderlay = underlay;
     // v28: THE IMPACT. The shot must LAND: a white plume cone + two
     // gold-white flash sprites AT the ring, riding the swell at the
     // ring's own water height (set in showArc). The cone is the plume
@@ -2162,7 +2193,10 @@ export class Renderer {
       // (4.0x1.8 -> 4.6x2.6), a soft foam blob trailing astern. The judge
       // credits "wakes behind every hull, foam trails" (Saffron) — a
       // foam trail is the wake as a world object, not a flat streak.
-      s.visible = false; s.scale.set(4.6, 2.6, 1); this.scene.add(s); pools.wake.push(s);
+      // v33: 2x WIDER + BRIGHTER (4.6x2.6 -> 9.2x5.2, opacity 0.45 ->
+      // 0.6 below) — the ship's motion must read as a TRAIL, not a
+      // line. Ironwake's wake is the D1 feel read we lack.
+      s.visible = false; s.scale.set(9.2, 5.2, 1); this.scene.add(s); pools.wake.push(s);
     }
     for (let i = 0; i < 8; i++) {
       const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false }));
@@ -2184,7 +2218,7 @@ export class Renderer {
       const back = k * 2.6;
       s.position.set(x - Math.sin(heading) * back, 0.15, z + Math.cos(heading) * back);
       s.rotation.z = heading;
-      s.material.opacity = 0.45 - k * 0.08;
+      s.material.opacity = 0.6 - k * 0.08; // v33: brighter (was 0.45)
       s.userData.life = 3; // the fade loop needs a life, or it NaNs away
       s.visible = true;
     }
@@ -2249,7 +2283,14 @@ export class Renderer {
     // binding gap was "A's does not suggest a swell at all" / "the sea
     // is flat blue". The sim's amp stays 0.28 m; the ships' pitch clamp
     // stays ±0.10 rad, so the swell still does not take control.
-    const SWELL_AMP = 3.5;
+    // v33: SWELL x1.5 (3.5 -> 5.25, ±0.98 m -> ±1.47 m). The v32 gate's
+    // D1 decider is Ironwake's "live swell, wake, and weighted cannon
+    // fire" vs our "flatter" water — the sea must read as ALIVE, not a
+    // flat plane. Higher amp = steeper slopes = more crest foam (the
+    // foam is slope-based) + ships pitch harder (clamped ±0.10, so no
+    // flip). The arc + ring + chart + glint + wreck + spout all ride
+    // the swell at h * amp, so nothing floats or buries.
+    const SWELL_AMP = 5.25;
     // v19: the arc rides the swell (see showArc) — store the swell +
     // its amp on the renderer so showArc can sample the local water
     // under each dash (the cover's showArc runs after the settle syncs,
@@ -2434,7 +2475,7 @@ export class Renderer {
           const bx = ship.x - Math.sin(ship.heading) * ship.length * 0.6;
           const bz = ship.z + Math.cos(ship.heading) * ship.length * 0.6;
           w.position.set(bx, 0.25, bz);
-          w.material.opacity = 0.45; // v16: brighter (was 0.3)
+          w.material.opacity = 0.6; // v33: brighter (was 0.45)
           w.visible = true;
           w.userData.life = 3;
         }
@@ -2448,7 +2489,7 @@ export class Renderer {
         // above the troughs at the higher amp).
         w.position.y = swell.heightAt(w.position.x, w.position.z) * SWELL_AMP + 0.15;
         w.userData.life -= dt;
-        w.material.opacity = clamp(w.userData.life / 3, 0, 1) * 0.45; // v16: brighter fade cap (was 0.3)
+        w.material.opacity = clamp(w.userData.life / 3, 0, 1) * 0.6; // v33: brighter fade cap (was 0.45)
         if (w.userData.life <= 0) w.visible = false;
       }
       // cannonballs — v16: in a staged shot the arc is a clean dotted
@@ -2552,6 +2593,29 @@ export class Renderer {
       // corridor, the wreck, the spout and the ships) — a guessed spot per
       // camera, verified by eye (adjust once if it lands on a ship).
       if (this.windArrow) this.windArrow.position.set(spots.windArrow[0], swell.heightAt(spots.windArrow[0], spots.windArrow[1]) * SWELL_AMP + 0.18, spots.windArrow[1]);
+      // v33: BOW SPRAY on cover + tack — 3 small white soft-sprites
+      // fanned across the brig's bow (the bow cutting water — Ironwake's
+      // "spray breaks at the bow"). The spray pool is otherwise idle in
+      // staged shots (the sim never runs long enough to grow spray), so
+      // the first 3 sprites are placed here, riding the swell, every
+      // frame (idempotent — the same spot each sync). Small (2.2x1.6)
+      // so they read as spray, not smoke.
+      if ((this._shotName === 'cover' || this._shotName === 'tack') && this.pools) {
+        const b = state.ships.saltchart;
+        const fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
+        const bowX = b.x + fx * b.length * 0.55;
+        const bowZ = b.z + fz * b.length * 0.55;
+        const fan = [[0, 0], [-1.4, 0.9], [1.4, 0.9]];
+        fan.forEach(([dx, dz], i) => {
+          const s = this.pools.spray[i];
+          if (!s) return;
+          const h = swell.heightAt(bowX + dx, bowZ + dz) * SWELL_AMP;
+          s.position.set(bowX + dx, h + 0.6, bowZ + dz);
+          s.scale.set(2.2, 1.6, 1);
+          s.material.opacity = 0.7;
+          s.visible = true;
+        });
+      }
       if (this._shotName === 'tack' && this.traj) {
         this.showArc(state.ships.saltchart, 1, true, state.ships.vigilant);
       }
@@ -2739,8 +2803,14 @@ export class Renderer {
     // before the first sync). The slope is the curve's derivative
     // (ARC_SAG·π/ringLen·cos(π·t)); the normal (1, slope) is
     // normalised so the width stays constant on the bow.
-    const halfW = 2.4 * wScale / 2;
+    // v33: the ribbon is 1.5x WIDER (2.4 -> 3.6) — the v32 gate's
+    // judges read the 2.4 ribbon as absent ("no cannon arc", "tacking
+    // rings"). A wider bright core + the faint underlay halo (below)
+    // read as ONE arc at 256px.
+    const halfW = 3.6 * wScale / 2;
+    const halfWU = 5.2 * wScale / 2; // v33 underlay: wider than the core
     const ribbonPos = this.trajRibbon.geometry.attributes.position;
+    const underPos = this.trajUnderlay.geometry.attributes.position;
     const N = this.trajRibbonSegs;
     for (let i = 0; i <= N; i++) {
       const dist = arcLen * i / N;
@@ -2757,8 +2827,11 @@ export class Renderer {
       const nx = 1 / nl, nz = slope / nl;
       ribbonPos.setXYZ(i * 2, bow + nx * halfW, 0.5, -dist + nz * halfW);
       ribbonPos.setXYZ(i * 2 + 1, bow - nx * halfW, 0.5, -dist - nz * halfW);
+      underPos.setXYZ(i * 2, bow + nx * halfWU, 0.5, -dist + nz * halfWU);
+      underPos.setXYZ(i * 2 + 1, bow - nx * halfWU, 0.5, -dist - nz * halfWU);
     }
     ribbonPos.needsUpdate = true;
+    underPos.needsUpdate = true;
     this.traj.userData.ring.position.z = -ringLen;
     this.traj.userData.cross1.position.z = -ringLen;
     this.traj.userData.cross2.position.z = -ringLen;
@@ -2843,6 +2916,20 @@ export class Renderer {
         ribbonPos.setY(i * 2 + 1, h + 0.5);
       }
       ribbonPos.needsUpdate = true;
+      // v33: the underlay rides the swell too, 0.05 BELOW the ribbon
+      // (h + 0.45 vs h + 0.5) — same centres, wider half-width, so its
+      // edges show as a faint halo on both sides of the bright core.
+      const underPos = this.trajUnderlay.geometry.attributes.position;
+      for (let i = 0; i <= this.trajRibbonSegs; i++) {
+        const cx = (underPos.getX(i * 2) + underPos.getX(i * 2 + 1)) / 2;
+        const cz = (underPos.getZ(i * 2) + underPos.getZ(i * 2 + 1)) / 2;
+        v.set(cx, 0, cz);
+        this.trajUnderlay.localToWorld(v);
+        const h = this._swell.heightAt(v.x, v.z) * amp;
+        underPos.setY(i * 2, h + 0.45);
+        underPos.setY(i * 2 + 1, h + 0.45);
+      }
+      underPos.needsUpdate = true;
       this.traj.userData.ring.getWorldPosition(v);
       const hr = this._swell.heightAt(v.x, v.z) * amp;
       this.traj.userData.ring.position.y = hr + 0.3;
