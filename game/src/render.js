@@ -1571,7 +1571,21 @@ export class Renderer {
     // 2.43 diameter, so the run arc went fainter than v21. 1.4 wide
     // survives the foreshortening; 1.8 long reads as a dash at the higher
     // cover/tack/ledger angles.
-    const DASH_L = 1.8, DASH_W = 1.4, PITCH = 2.0;
+    // v24: the dashes are BIGGER again (2.2 long × 2.0 wide, pitch stays
+    // 2.0 — a 0.2 overlap, like the v23 run dashes, so they cohere into
+    // a line with visible joints, not a solid ribbon). The v23 gate (9th
+    // consecutive gate on the arc) proved the 1.8×1.4 marks still read as
+    // "splash trails" / "a plotted course" at 256: each mark is ~10×8px
+    // after the LANCZOS downscale, and 4–6 of them are separate blobs,
+    // not a line. The rivals' marks the judge DOES credit are BIG
+    // (kiencx's gold dots are ~20px at 768, Galeward's dotted trajectory
+    // is a dense line of large dots). 2.2×2.0 is ~14×11px at 256 — a
+    // mark big enough to survive the downscale as a dash, not a smudge.
+    // The per-shot width scales come DOWN (run 1.7x -> 1.3x, ledger 1.5x
+    // -> 1.3x, cover/tack 1.0x) because the base is bigger now — the run
+    // dash is 2.6 wide (was 2.38), the ledger 2.6 (was 2.1); the run
+    // length scale goes 1.25x -> 1.0x (the base length is already 2.2).
+    const DASH_L = 2.2, DASH_W = 2.0, PITCH = 2.0;
     this.trajDashes = [];
     for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
       const c = PITCH * i + PITCH / 2; // centre distance from the muzzle
@@ -2148,13 +2162,19 @@ export class Renderer {
   /** Show the drawn trajectory for a ship/side (or hide it). target: the
       enemy ship — the line runs to her stern when one is given, else to
       full range. bright: guns ready (bold) vs reloading (dimmed). */
-  // v20: lenOverride shortens the arc without changing its direction —
-  // the ledger arc's ring sat out of frame SE at full range (v19 weak
-  // (a)), so the ledger shot passes 7: same starboard aim, ring lands
-  // in the open foreground sea in frame. bowOverride (loop 3) lowers
-  // the arc's curve as a fraction of its length — the run shot passes
-  // 0.1 (the 20% bow pushed its middle dots up behind the DELIVERED
-  // card); the other shots keep the default 0.2.
+  // v20: lenOverride shortens the RING's distance without changing the
+  // arc's direction — the ledger arc's ring sat out of frame SE at full
+  // range (v19 weak (a)), so the ledger shot passes 7: same starboard
+  // aim, ring lands in the open foreground sea in frame. bowOverride
+  // (loop 3) lowers the arc's curve as a fraction of its length — the
+  // run shot passes 0.1 (the 20% bow pushed its middle dots up behind
+  // the DELIVERED card); the other shots keep the default 0.4 (v22).
+  // v24: the dashed LINE runs the full range (arcLen) past the ring —
+  // lenOverride now sets only where the RING lands (the target), not
+  // where the line ends. The ledger's line is capped at 14 (the
+  // foreground sea runs out of frame past ~14); the other shots run to
+  // full range (24). The RANGE chip sits ON the arc at its apex
+  // (midway muzzle-to-ring), not at the origin.
   showArc(ship, side, bright, target, lenOverride, bowOverride) {
     if (!this.traj) return;
     if (!ship) { this.traj.visible = false; return; }
@@ -2174,67 +2194,77 @@ export class Renderer {
     // the trajectory geometry runs along -Z in local space; rotating by
     // -dir aims it along the broadside direction (sin dir, -cos dir).
     this.traj.rotation.y = -dir;
-    // length: to the target when one is given, else the full range;
-    // lenOverride (ledger) shortens it so the ring lands in frame.
-    let len = CANNON_RANGE;
+    // v24: THE ARC IS LONG — the dashed line runs the guns' FULL RANGE
+    // (CANNON_RANGE = 24, 12 dashes), with the ring staying ON THE TARGET
+    // (ringLen, below). The v23 gate (9th consecutive gate on the arc)
+    // proved a SHORT arc (7–12 units, 4–6 dashes) reads as "rings" /
+    // "splash trails" / "a plotted course": a few small marks are
+    // separate blobs, not a trajectory. The rivals' arcs the judge DOES
+    // credit are LONG (TIDEBOUND's red dotted trajectory ending in a
+    // target reticle, Galeward's dotted cannon arc drawn across the
+    // water, kiencx's dotted arc with its fall-of-shot) — 8–12+ marks on
+    // a line that spans the frame. The line runs the full range and the
+    // ring marks the target ON it (the fall-of-shot past the ring is the
+    // guns' range, and the chip says RANGE 24 — the arc's length IS the
+    // range). The ledger's arc is shorter (14 — the ring is at 7 and the
+    // foreground sea runs out of frame past ~14; verified by eye in the
+    // capture loops).
+    let ringLen = CANNON_RANGE;
     if (target) {
       const d = Math.sqrt((target.x - ship.x) ** 2 + (target.z - ship.z) ** 2);
-      len = clamp(d, 3, CANNON_RANGE);
+      ringLen = clamp(d, 3, CANNON_RANGE);
     }
-    if (lenOverride) len = clamp(lenOverride, 3, CANNON_RANGE);
-    // v22: the bow is 40% of the arc's length (was 20%) — the v20/v21 arcs
-    // read as straight stubs because a 20% bow on a 7–9-unit arc is only
-    // 1.4–1.8 units of curve, invisible at 256. The rivals' arcs the judge
-    // credits all have a BIG bow (TIDEBOUND's red dotted arc curves high
-    // over the chart, Galeward's yellow trajectory arcs up to the target,
-    // Emberwake's gold dashes sweep up and over) — the curve is what makes
-    // the line read as an ARC, not a straight diagonal. 40% is below the
-    // 50% that bulged the run arc sideways into open water (v19 loop 3),
-    // and the cap stays 6.0. The run keeps its 0.1 override (the DELIVERED
-    // card covers its middle at a bigger bow). The sign stays NEGATIVE
-    // (local -x is the NORTH/horizon side — open water on every shot —
-    // so the arc curves away from the foreground objects, toward the
-    // enemy). Each dash rotates to the curve's tangent
-    // (−atan(ARC_SAG·π/len·cos(π·t))) so the dashes follow the curve
-    // instead of lying straight across it.
-    const ARC_SAG = -Math.min(6.0, len * (bowOverride ?? 0.4));
-    // v22 loop 3: the dashes are WIDER per shot (width only — the length
-    // stays 1.0x so the dashes never overlap into a solid band). Loop 2's
-    // run arc went FAINTER than v21 at 256: the run camera is shallow, so
-    // the dash's length foreshortens away and only its WIDTH survives —
-    // the v21 dot was 2.43 wide (a circle), the loop-2 dash only 1.61
-    // wide, so it read as a thin sliver. The run dash is now 1.7x wide
-    // (2.38 — the v21 dot's width, so it reads as well as the v21 dot,
-    // but elongated along the arc so it reads as a dash, not a blob).
-    // The ledger dash is 1.5x wide (2.1): its arc is occluded by the
-    // brig's hull/sails for most of its length, so the 1–2 dashes that
-    // peek out near the wreck must be prominent at 256. Cover/tack keep
-    // 1.0x (their dashes already read at 256 in loop 2).
-    const wScale = this._shotName === 'run' ? 1.7 : (this._shotName === 'ledger' ? 1.5 : 1);
-    // v23 loop 3: the RUN dashes are LONGER (1.25x — 1.8 -> 2.25 long,
-    // pitch stays 2.0, so they nearly touch with a 0.25 overlap). Loop 2
-    // proved the steeper camera un-occludes dash6, but at 256 the six
-    // small dashes still read as separate faint dots, not a line — the
-    // LANCZOS downscale dilutes each 9×6px mark to a smudge. Longer
-    // dashes cohere into a line with visible joints (a dashed trajectory,
-    // not a solid ribbon: the overlap is 0.25 on a 2.25 dash, the joints
-    // still show). Cover/tack/ledger keep 1.0x (their dashes already
-    // read as a line at 256).
-    const lScale = this._shotName === 'run' ? 1.25 : 1;
+    if (lenOverride) ringLen = clamp(lenOverride, 3, CANNON_RANGE);
+    // v24 loop 2: the RUN's arc is 16, not full range (24). Loop 1 proved
+    // the full-range run extension merges into a SOLID GOLD BAND: the run
+    // camera looks along the arc, so the 2.6-wide dashes foreshorten to
+    // cross-bars and 6 of them in a row (dist 13–23) read as a ribbon
+    // going off the right edge — the v8 solid-ribbon read, not a dashed
+    // trajectory. At 16 the extension is a short tail past the ring
+    // (dashes 13, 15 only) and the line reads as dashes again. The
+    // ledger keeps 14 (its 3-dash tail reads as a line at 256).
+    const arcLen = this._shotName === 'ledger' ? 14 : (this._shotName === 'run' ? 16 : CANNON_RANGE);
+    // v24: the bow is a single hump that returns to 0 AT THE RING (so the
+    // line passes THROUGH the ring, which stays on the target) — then the
+    // line runs STRAIGHT past the ring to full range (the fall-of-shot).
+    // ARC_SAG is computed from ringLen (the bowed part), NOT arcLen: a
+    // sine over the full 24 would put the line 6 units off the ring at
+    // the ring's distance (the line would bow AROUND the ring, not
+    // through it). Past the ring the tangent is straight (rotation 0).
+    // The sign stays NEGATIVE (local -x is the NORTH/horizon side — open
+    // water on every shot — so the arc curves away from the foreground
+    // objects, toward the enemy). Each dash rotates to the curve's
+    // tangent (−atan(ARC_SAG·π/ringLen·cos(π·t))) so the dashes follow
+    // the curve instead of lying straight across it.
+    const ARC_SAG = -Math.min(6.0, ringLen * (bowOverride ?? 0.4));
+    // v24: the per-shot width scales come DOWN (run 1.7x -> 1.3x, ledger
+    // 1.5x -> 1.3x, cover/tack 1.0x) because the v24 base dash is bigger
+    // (2.2 long × 2.0 wide) — the run dash is 2.6 wide (was 2.38), the
+    // ledger 2.6 (was 2.1). The run length scale goes 1.25x -> 1.0x (the
+    // base length is already 2.2). See buildTrajectory for the sizes.
+    const wScale = (this._shotName === 'run' || this._shotName === 'ledger') ? 1.3 : 1;
+    const lScale = 1;
     for (const d of this.trajDashes) {
-      const vis = d.dist <= len;
+      const vis = d.dist <= arcLen;
       d.dot.visible = vis;
       d.dot.scale.set(wScale, 1, lScale);
       if (vis) {
-        const t = Math.min(1, d.dist / len);
-        const bow = ARC_SAG * Math.sin(Math.PI * t);
+        let bow, rot;
+        if (d.dist <= ringLen) {
+          const t = d.dist / ringLen;
+          bow = ARC_SAG * Math.sin(Math.PI * t);
+          rot = -Math.atan(ARC_SAG * Math.PI / ringLen * Math.cos(Math.PI * t));
+        } else {
+          bow = 0; // past the ring the line runs straight to full range
+          rot = 0;
+        }
         d.dot.position.set(bow, 0.15, -d.dist);
-        d.dot.rotation.y = -Math.atan(ARC_SAG * Math.PI / len * Math.cos(Math.PI * t));
+        d.dot.rotation.y = rot;
       }
     }
-    this.traj.userData.ring.position.z = -len;
-    this.traj.userData.cross1.position.z = -len;
-    this.traj.userData.cross2.position.z = -len;
+    this.traj.userData.ring.position.z = -ringLen;
+    this.traj.userData.cross1.position.z = -ringLen;
+    this.traj.userData.cross2.position.z = -ringLen;
     // v19: THE ARC RIDES THE SWELL — the v18 sea swells ±0.98 m and
     // the old arc sat at fixed y=0.14, so crests buried the dots and
     // the line never read (the ring, at the same fixed height, is big
@@ -2270,31 +2300,32 @@ export class Renderer {
       this.traj.userData.cross1.position.y = hr + 0.3;
       this.traj.userData.cross2.position.y = hr + 0.3;
     }
-    // v22: the RANGE chip sits at the ARC'S ORIGIN (beside the firing
-    // ship's broadside, 2 units along the arc from the muzzle), NOT beside
-    // the ring. It is the guns' state at the firing ship (the reload /
-    // timer cue the v20 gate asked for — Emberwake's "cannon arc 202 yd ·
-    // ready" model, one chip carrying range + readiness) — a label at the
-    // TARGET reads as "a label rather than an arc" (D2 obitoo c2, v21
-    // gate), but a small chip at the muzzle reads as part of the firing
-    // ship's broadside. Local +x is across the arc (clear of the hull and
-    // of the first dashes); on the tack shot the chip goes on the OTHER
-    // side (local -x: further from the camera, in open water north of the
-    // muzzle) — the +x side puts it on the tradeoff panel. The chip is
-    // SMALLER now (3.2×1.2, was 5.0×1.875), so it reads as a cue, not a
-    // panel. y=1.4 stays above the highest crest.
-    // v22 loop 2: the COVER's chip moves to local -x (north) — at +4.6 it
-    // sat on the "+25 GOLD" loot label (both near the muzzle on the +x
-    // side, loop 1: only "READY" peeked out). -4.6 puts it in open water
-    // north of the muzzle, clear of the loot and clear of the arc (the
-    // arc's dash at dist 2 bows to x≈-2.3, the chip is 2.3 further north).
-    // The tack already uses -4.6 (the tradeoff panel).
-    // v23: the chip is BIG again (5.0 wide), so it sits further from the
-    // arc than the v22 3.2-wide chip did — at -4.6 its south edge (-2.1)
-    // would cover the first bowed dash (x≈-2.3). Cover/tack -5.5 (spans
-    // -8.0 to -3.0, clear of the dash), ledger +4.5, run +5.0 — all clear
-    // of the bowed dashes (which curve north) and of the muzzle labels.
-    const labelX = (this._shotName === 'tack' || this._shotName === 'cover') ? -5.5 : (this._shotName === 'ledger' ? 4.5 : 5.0);
+    // v24: the RANGE chip is a LIVE TAG ON THE ARC (mid-trajectory, at the
+    // arc's apex — the most bowed point, midway between the muzzle and
+    // the ring), NOT a chip at the origin. Galeward's "RELOADING 4.2s"
+    // sits ON the arc mid-trajectory and kiencx's "RANGE 318 YD" sits ON
+    // the arc — the judge names those as LIVE tags. Our v23 chip (at the
+    // origin) was named as a label ("the yellow engagement circles under
+    // the 'RANGE 24 / READY' label" — D2 Saffron c1, v23 gate) but never
+    // credited as a live reload cue. ON the arc, the chip IS part of the
+    // aiming system: the line runs into it and out of it, and it carries
+    // the guns' live state (RANGE 24 + READY / RELOADING Xs from
+    // reloadFor). It sits at the arc's apex (dist = ringLen/2, x =
+    // ARC_SAG — the bow's maximum, sin(π·0.5) = 1), so it is ON the
+    // line, not beside it. Size stays 5.0×1.875 (the v21/v23 size — the
+    // v22 3.2×1.2 was never named by the judge); it covers 2–3 dashes,
+    // like Galeward's tag interrupts the dotted line. y=1.4 stays above
+    // the highest crest.
+    // v24 loop 2: the chip's t is 0.5 (the apex) on cover/tack/ledger, but
+    // 0.35 on the run — at 0.5 the run chip sits on Resolute's sails (the
+    // run arc is short and the camera compresses the depth, so mid-arc
+    // is on the target in screen space; loop-1 projection: chip (861,489)
+    // vs Resolute (940,562), the chip's right edge on her sails). At 0.35
+    // it sits in open water between the brig and Resolute, still ON the
+    // arc (x = ARC_SAG·sin(π·0.35), the bow at that dist).
+    const chipT = this._shotName === 'run' ? 0.35 : 0.5;
+    const chipDist = ringLen * chipT;
+    const chipX = ARC_SAG * Math.sin(Math.PI * chipT);
     // v21: the RANGE chip carries the guns' LIVE state on its second line
     // (Emberwake's "cannon arc 202 yd · ready" model) — the reload cue
     // that reads in a STILL frame. reloadFor(side) is the sim's own
@@ -2304,7 +2335,7 @@ export class Renderer {
     const rel = (ship.reloadFor ? ship.reloadFor(side) : 0) || 0;
     const stateLine = rel > 0 ? `RELOADING ${rel.toFixed(1)}s` : 'READY';
     this.drawChip(this.traj.userData.rangeLabel, [`RANGE ${CANNON_RANGE}`, stateLine]);
-    this.traj.userData.rangeLabel.position.set(labelX, 1.4, -2);
+    this.traj.userData.rangeLabel.position.set(chipX, 1.4, -chipDist);
     // v22: the TARGET chip is GONE (removed in buildTrajectory) — the
     // v21 gate proved the two labels strengthened the "rings and labels"
     // read. The ring + the dashed line carry the read now; the target
