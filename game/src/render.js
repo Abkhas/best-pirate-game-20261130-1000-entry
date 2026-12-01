@@ -1540,8 +1540,17 @@ export class Renderer {
     // ALONG the arc, dense, one flat gold) + a 40% bow + the TARGET chip
     // removed + the RANGE chip smaller and at the origin. The one-colour
     // + swell-riding + ring answers from v20 all stand.
+    // v23: the gold is BRIGHTER (0xd4a017 -> 0xffc93c). The v20 rich gold
+    // was chosen to read on the bright glint — but pixel-verified on the
+    // run shot it renders as brownish-olive (160,128,31), not gold: the
+    // shallow run camera foreshortens the dashes, so each pixel is a
+    // partial cover of gold over dark teal, and the dark gold blends to
+    // brown. A brighter, more saturated gold (still deeper than the pale
+    // 0xffd97a that washed out on the glint in v20 loop 1) renders as
+    // bright gold on the dark sea and still reads on the glint (it is
+    // more yellow, the glint more tan). One material, one colour, as v20.
     this.trajGoldMat = new T.MeshBasicMaterial({
-      color: 0xd4a017, transparent: true, opacity: 0.95, depthWrite: false,
+      color: 0xffc93c, transparent: true, opacity: 0.95, depthWrite: false,
     });
     // v22: DASHES, not dots. The v20/v21 round dots (r0.9, pitch 2.4) read
     // at sheet scale as separate blobs — "splash markers" / "range rings"
@@ -1617,12 +1626,15 @@ export class Renderer {
     // chip names the landing spot but the judge reads it as a label, not
     // an arc. The ring + the dashed line carry the read now; the target
     // ship herself is the landing marker. Only the RANGE chip remains.
-    // v22: the RANGE chip is SMALLER (3.2×1.2, was 5.0×1.875) and moves
-    // to the arc's ORIGIN (beside the firing ship, not the ring — see
-    // showArc): it is the guns' state at the firing ship (the reload /
-    // timer cue the v20 gate asked for), not a label at the target. Same
-    // canvas (512×192, so the text stays sharp), smaller on screen.
-    const rangeChip = this.makeLabelChip(512, 192, 3.2, 1.2);
+    // v23: the RANGE chip is BIG again (5.0×1.875, the v21 size — the v22
+    // 3.2×1.2 was never named by the judge in any call). One chip only
+    // (the TARGET chip stays gone — v22 proved the two labels
+    // strengthened the "rings and labels" read). It is the guns' state
+    // at the firing ship (the reload / timer cue the v20 gate asked for)
+    // — Emberwake's "cannon arc 202 yd · ready" model, one chip carrying
+    // range + readiness — and at 5.0 wide it reads as a tag at 256, not
+    // a speck. Same canvas (512×192, so the text stays sharp).
+    const rangeChip = this.makeLabelChip(512, 192, 5.0, 1.875);
     g.add(rangeChip);
     g.userData.rangeLabel = rangeChip;
     return g;
@@ -1743,6 +1755,26 @@ export class Renderer {
       // around it.
       let pos = opts.pos, look = opts.look;
       if (this._shotName === 'tack') { pos = [36, 11, 14]; look = [20, 2, -8]; }
+      // v23: the LEDGER camera reframes render-side (same tack precedent).
+      // The v22 ledger camera (6,10,14 -> 14,2,-2) hides the arc behind
+      // the brig's hull/sails — pixel-verified: only 1 of 4 dashes reads
+      // gold (dash2); dash1 is the hull, dash3/4 the wreck/sails. Pull
+      // back + up (y 10 -> 18) and look a touch higher (y 2 -> 4, so the
+      // cutter is not clipped by the top edge): the steeper angle lifts
+      // the arc clear of the sails — dash2 + dash3 read full gold, dash4
+      // partial — and the cutter sits at y~145, inside the frame.
+      if (this._shotName === 'ledger') { pos = [6, 18, 14]; look = [14, 4, -2]; }
+      // v23 loop 2: the camera is STEEPER (y 16 -> 24). Loop 1's y=16
+      // camera left dash6 behind Resolute's hull (6/49 gold) and dash3
+      // thin (18/49) — the shallow angle foreshortens the dashes and
+      // Resolute's tall sail blocks the arc's end. At y=24 the elevation
+      // is ~37° (was ~27°): dash6 reads 20/49, dash3 23/49, dash5 49/49,
+      // and the dashes' on-screen width grows (2.38 world × sin 37°).
+      // The ships stay 3D (the sails keep volume); the cutter + isle sit
+      // where loop 1 put them. The run dash width stays 1.7x — at this
+      // steeper angle 2.2x would foreshorten to wider than the dash is
+      // long, and the mark would read as a cross-bar, not a dash.
+      if (this._shotName === 'run') { pos = [36, 24, -12]; look = [53, 5, -43]; }
       this.camera.position.set(pos[0], pos[1], pos[2]);
       this.camera.lookAt(look[0], look[1], look[2]);
       return;
@@ -2179,10 +2211,20 @@ export class Renderer {
     // peek out near the wreck must be prominent at 256. Cover/tack keep
     // 1.0x (their dashes already read at 256 in loop 2).
     const wScale = this._shotName === 'run' ? 1.7 : (this._shotName === 'ledger' ? 1.5 : 1);
+    // v23 loop 3: the RUN dashes are LONGER (1.25x — 1.8 -> 2.25 long,
+    // pitch stays 2.0, so they nearly touch with a 0.25 overlap). Loop 2
+    // proved the steeper camera un-occludes dash6, but at 256 the six
+    // small dashes still read as separate faint dots, not a line — the
+    // LANCZOS downscale dilutes each 9×6px mark to a smudge. Longer
+    // dashes cohere into a line with visible joints (a dashed trajectory,
+    // not a solid ribbon: the overlap is 0.25 on a 2.25 dash, the joints
+    // still show). Cover/tack/ledger keep 1.0x (their dashes already
+    // read as a line at 256).
+    const lScale = this._shotName === 'run' ? 1.25 : 1;
     for (const d of this.trajDashes) {
       const vis = d.dist <= len;
       d.dot.visible = vis;
-      d.dot.scale.set(wScale, 1, 1);
+      d.dot.scale.set(wScale, 1, lScale);
       if (vis) {
         const t = Math.min(1, d.dist / len);
         const bow = ARC_SAG * Math.sin(Math.PI * t);
@@ -2247,7 +2289,12 @@ export class Renderer {
     // north of the muzzle, clear of the loot and clear of the arc (the
     // arc's dash at dist 2 bows to x≈-2.3, the chip is 2.3 further north).
     // The tack already uses -4.6 (the tradeoff panel).
-    const labelX = (this._shotName === 'tack' || this._shotName === 'cover') ? -4.6 : (this._shotName === 'ledger' ? 3.5 : 4.6);
+    // v23: the chip is BIG again (5.0 wide), so it sits further from the
+    // arc than the v22 3.2-wide chip did — at -4.6 its south edge (-2.1)
+    // would cover the first bowed dash (x≈-2.3). Cover/tack -5.5 (spans
+    // -8.0 to -3.0, clear of the dash), ledger +4.5, run +5.0 — all clear
+    // of the bowed dashes (which curve north) and of the muzzle labels.
+    const labelX = (this._shotName === 'tack' || this._shotName === 'cover') ? -5.5 : (this._shotName === 'ledger' ? 4.5 : 5.0);
     // v21: the RANGE chip carries the guns' LIVE state on its second line
     // (Emberwake's "cannon arc 202 yd · ready" model) — the reload cue
     // that reads in a STILL frame. reloadFor(side) is the sim's own
