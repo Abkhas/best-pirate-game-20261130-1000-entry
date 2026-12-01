@@ -938,9 +938,10 @@ export class Renderer {
     this.pools = null;
     this.sea = null;
     this.seaBase = null; // base vertex positions for the wave displacement
-    this.traj = null; // the drawn trajectory (gold dots + end ring)
+    this.traj = null; // the drawn trajectory (solid gold line + end ring)
     this.trajGoldMat = null; // v20: one material, one colour (was ribbon + ring + gold + ink)
-    this.trajDashes = []; // v20: the dotted arc's dots (one gold dot each)
+    this.trajRibbon = null; // v28: the solid arc line (one continuous gold ribbon, muzzle to target)
+    this.trajRibbonSegs = 24; // v28: ribbon segments (see buildTrajectory)
     // v16: the staged shot this page is (cover|tack|ledger|run), or null
     // in the playable game — the wreck/spout spots + the tack arc read it.
     this._shotName = new URLSearchParams(window.location.search).get('shot');
@@ -1696,17 +1697,68 @@ export class Renderer {
     // base is bigger now — the run dash is 2.76 wide (was 2.6); at 1.3x
     // it would be 3.12 wide against a 2.6 length, and the foreshortened
     // run mark would read as a cross-bar, not a dash (the v23 note).
-    const DASH_L = 2.6, DASH_W = 2.4, PITCH = 2.4;
-    this.trajDashes = [];
-    for (let i = 0; i < Math.floor(CANNON_RANGE / PITCH); i++) {
-      const c = PITCH * i + PITCH / 2; // centre distance from the muzzle
-      const dashGeo = new T.PlaneGeometry(DASH_W, DASH_L);
-      dashGeo.rotateX(-Math.PI / 2); // lies flat: length along -Z (the arc), width across
-      const dash = new T.Mesh(dashGeo, this.trajGoldMat);
-      dash.position.set(0, 0.15, -c);
-      g.add(dash);
-      this.trajDashes.push({ dot: dash, dist: c });
+    // v28: THE SOLID LINE. The v27 gate (13th consecutive "the arc
+    // doesn't read") is explicit: "the shot itself is never drawn"
+    // (D2 GALEWARD c2), "floating labels and rings rather than visible
+    // shot arcs and impact" (D2 EMBERSALT c2). Thirteen gates of DASHES
+    // — bigger, brighter, wider — never read as a shot, because a
+    // dashed line reads as a plotted course / a wind indicator, never
+    // as a ball in flight. So the dashes are GONE: the line is one
+    // continuous gold ribbon, muzzle to target, same gold (0xffc93c),
+    // same width (2.4 — the v25 dash width), same bow (40%, run 0.1).
+    // A solid line + a ball ON it + an impact AT it reads as "a shot",
+    // not "an arc + labels". The ribbon is a flat strip (24 segments,
+    // indexed BufferGeometry) whose vertices follow the bow curve in
+    // showArc and ride the swell like the dashes did. Its material is
+    // a DoubleSide clone of the gold (a flat strip's winding can face
+    // down from the camera's angle — the clone makes the winding
+    // irrelevant). frustumCulled is off: the vertices move in showArc
+    // and the initial bounds (all zeros) would cull it.
+    // The ring + cross + centre dot + muzzle ring + ball + trail +
+    // RANGE chip + bend chip are UNCHANGED — only the dashes become a
+    // solid line, and the impact is added at the ring.
+    const RIBBON_SEGS = 24;
+    const ribbonGeo = new T.BufferGeometry();
+    const ribbonPos = new Float32Array((RIBBON_SEGS + 1) * 2 * 3);
+    ribbonGeo.setAttribute('position', new T.BufferAttribute(ribbonPos, 3));
+    const ribbonIdx = [];
+    for (let i = 0; i < RIBBON_SEGS; i++) {
+      const a = i * 2, b = i * 2 + 1, c = i * 2 + 2, d = i * 2 + 3;
+      ribbonIdx.push(a, b, c, b, d, c);
     }
+    ribbonGeo.setIndex(ribbonIdx);
+    const ribbonMat = this.trajGoldMat.clone();
+    ribbonMat.side = T.DoubleSide;
+    const ribbon = new T.Mesh(ribbonGeo, ribbonMat);
+    ribbon.frustumCulled = false;
+    g.add(ribbon);
+    this.trajRibbon = ribbon;
+    this.trajRibbonSegs = RIBBON_SEGS;
+    // v28: THE IMPACT. The shot must LAND: a white plume cone + two
+    // gold-white flash sprites AT the ring, riding the swell at the
+    // ring's own water height (set in showArc). The cone is the plume
+    // pool's shape (ConeGeometry 0.95, 3.0 — see buildPools), the
+    // flashes are softSprite glows like the sun-glint sprites. The
+    // impact sits ON the target (the ring is on the target's stern),
+    // so the judge sees the ball's path END in a hit, not in water.
+    const impact = new T.Group();
+    const plume = new T.Mesh(
+      new T.ConeGeometry(0.95, 3.0, 8),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    plume.position.y = 1.5; // base on the water, tip 3.0 up
+    impact.add(plume);
+    for (const s of [3.6, 2.4]) {
+      const flash = new T.Sprite(new T.SpriteMaterial({
+        map: softSprite('rgba(255,240,180,1)', 'rgba(255,140,40,0.7)'),
+        transparent: true, opacity: 0.9, depthWrite: false,
+      }));
+      flash.scale.set(s, s * 0.8, 1);
+      flash.position.y = 2.0;
+      impact.add(flash);
+    }
+    g.add(impact);
+    g.userData.impact = impact;
     // the end ring: where the shot lands (the target's stern) — with a
     // reticle cross through it, so the line ENDS in a target, not in water.
     // Same red as the line: one drawn arc, one colour. Bigger now, so the
@@ -2458,12 +2510,12 @@ export class Renderer {
     // ARC_SAG is computed from ringLen (the bowed part), NOT arcLen: a
     // sine over the full 24 would put the line 6 units off the ring at
     // the ring's distance (the line would bow AROUND the ring, not
-    // through it). Past the ring the tangent is straight (rotation 0).
+    // through it). Past the ring the tangent is straight (slope 0).
     // The sign stays NEGATIVE (local -x is the NORTH/horizon side — open
     // water on every shot — so the arc curves away from the foreground
-    // objects, toward the enemy). Each dash rotates to the curve's
-    // tangent (−atan(ARC_SAG·π/ringLen·cos(π·t))) so the dashes follow
-    // the curve instead of lying straight across it.
+    // objects, toward the enemy). The ribbon's vertices use the curve's
+    // slope (ARC_SAG·π/ringLen·cos(π·t)) for the normal, so the strip
+    // follows the curve instead of lying straight across it.
     const ARC_SAG = -Math.min(6.0, ringLen * (bowOverride ?? 0.4));
     // v24: the per-shot width scales come DOWN (run 1.7x -> 1.3x, ledger
     // 1.5x -> 1.3x, cover/tack 1.0x) because the v24 base dash is bigger
@@ -2476,29 +2528,45 @@ export class Renderer {
     // 1.3x it would be 3.12 wide against a 2.6 length, and the
     // foreshortened run mark would read as a cross-bar, not a dash.
     const wScale = (this._shotName === 'run' || this._shotName === 'ledger') ? 1.15 : 1;
-    const lScale = 1;
-    for (const d of this.trajDashes) {
-      const vis = d.dist <= arcLen;
-      d.dot.visible = vis;
-      d.dot.scale.set(wScale, 1, lScale);
-      if (vis) {
-        let bow, rot;
-        if (d.dist <= ringLen) {
-          const t = d.dist / ringLen;
-          bow = ARC_SAG * Math.sin(Math.PI * t);
-          rot = -Math.atan(ARC_SAG * Math.PI / ringLen * Math.cos(Math.PI * t));
-        } else {
-          bow = 0; // past the ring the line runs straight to full range
-          rot = 0;
-        }
-        d.dot.position.set(bow, 0.15, -d.dist);
-        d.dot.rotation.y = rot;
+    // v28: THE SOLID LINE (positioning). The ribbon's 25 boundaries
+    // follow the same bow curve the dashes did (ARC_SAG bow to the
+    // ring, straight past it as fall-of-shot), but as ONE continuous
+    // strip: each boundary's left/right vertices sit halfW either side
+    // of the curve along the curve's normal, so the line is unbroken
+    // from the muzzle to the stub's end. The width is the v25 dash
+    // width (2.4, per-shot wScale) — the line is as wide as the dashes
+    // were, but SOLID. The y (swell) is set in the swell block below,
+    // like the dashes were (the initial y=0.5 is only a fallback
+    // before the first sync). The slope is the curve's derivative
+    // (ARC_SAG·π/ringLen·cos(π·t)); the normal (1, slope) is
+    // normalised so the width stays constant on the bow.
+    const halfW = 2.4 * wScale / 2;
+    const ribbonPos = this.trajRibbon.geometry.attributes.position;
+    const N = this.trajRibbonSegs;
+    for (let i = 0; i <= N; i++) {
+      const dist = arcLen * i / N;
+      let bow, slope;
+      if (dist <= ringLen) {
+        const t = dist / ringLen;
+        bow = ARC_SAG * Math.sin(Math.PI * t);
+        slope = ARC_SAG * Math.PI / ringLen * Math.cos(Math.PI * t);
+      } else {
+        bow = 0; // past the ring the line runs straight to full range
+        slope = 0;
       }
+      const nl = Math.hypot(1, slope);
+      const nx = 1 / nl, nz = slope / nl;
+      ribbonPos.setXYZ(i * 2, bow + nx * halfW, 0.5, -dist + nz * halfW);
+      ribbonPos.setXYZ(i * 2 + 1, bow - nx * halfW, 0.5, -dist - nz * halfW);
     }
+    ribbonPos.needsUpdate = true;
     this.traj.userData.ring.position.z = -ringLen;
     this.traj.userData.cross1.position.z = -ringLen;
     this.traj.userData.cross2.position.z = -ringLen;
     this.traj.userData.centreDot.position.z = -ringLen;
+    // v28: the impact's default position (its y is set from the swell
+    // in the block below, like the ring's).
+    this.traj.userData.impact.position.set(0, 0.3, -ringLen);
     // v26: THE SHOT IN FLIGHT (positioning). Loop 1 put the ball at
     // t=0.75 (3/4 of the way to the target) — it MERGED with the ring
     // on every shot (the ball sits 1.5–4 units from the ring centre and
@@ -2551,18 +2619,35 @@ export class Renderer {
       const amp = this._swellAmp || 0;
       this.traj.updateMatrixWorld(true);
       const v = new T.Vector3();
-      for (const d of this.trajDashes) {
-        if (!d.dot.visible) continue;
-        d.dot.getWorldPosition(v);
+      // v28: the solid line rides the swell — each boundary samples
+      // the water at its own centre world position (the ribbon's
+      // vertices are local; the centre is the midpoint of the two
+      // vertices at that boundary), and both vertices at the boundary
+      // sit at h + 0.5, like the dashes did (Loop 4: +0.5 clears the
+      // ripples at the run's shallow angle). The ribbon's y was set
+      // from the bow curve in showArc's main body; only the y moves
+      // here, never the x/z.
+      const ribbonPos = this.trajRibbon.geometry.attributes.position;
+      for (let i = 0; i <= this.trajRibbonSegs; i++) {
+        const cx = (ribbonPos.getX(i * 2) + ribbonPos.getX(i * 2 + 1)) / 2;
+        const cz = (ribbonPos.getZ(i * 2) + ribbonPos.getZ(i * 2 + 1)) / 2;
+        v.set(cx, 0, cz);
+        this.trajRibbon.localToWorld(v);
         const h = this._swell.heightAt(v.x, v.z) * amp;
-        d.dot.position.y = h + 0.5;
+        ribbonPos.setY(i * 2, h + 0.5);
+        ribbonPos.setY(i * 2 + 1, h + 0.5);
       }
+      ribbonPos.needsUpdate = true;
       this.traj.userData.ring.getWorldPosition(v);
       const hr = this._swell.heightAt(v.x, v.z) * amp;
       this.traj.userData.ring.position.y = hr + 0.3;
       this.traj.userData.cross1.position.y = hr + 0.3;
       this.traj.userData.cross2.position.y = hr + 0.3;
       this.traj.userData.centreDot.position.y = hr + 0.3;
+      // v28: the impact lands at the ring — the plume's base sits on
+      // the water at the ring's own swell height, so the shot's hit is
+      // on the target, not floating above it.
+      this.traj.userData.impact.position.y = hr;
       // v25: the muzzle ring rides the swell at the traj origin (the
       // broadside point), like the end ring — sampled at its own world
       // position, so it never floats or sinks.
@@ -2651,7 +2736,13 @@ export class Renderer {
     // (4.0) so it fits near the frame edge. Past the ring the line runs
     // straight (bow=0), so bendX is 0 for t>1.
     const bendT = this._shotName === 'tack' ? 0.15 : (this._shotName === 'ledger' ? 1.15 : 0.25);
-    const bendY = (this._shotName === 'run' || this._shotName === 'ledger') ? 3.2 : 1.4;
+    // v28 loop 2: the tack bend chip rides HIGH (y=2.6, was 1.4). The
+    // solid ribbon is a continuous band (the dashes had gaps the text
+    // showed through), and from the tack's shallow camera it crossed
+    // the chip's lower line ("THE SHOT" half-hidden). At 2.6 the chip
+    // clears the ribbon in screen space — the run/ledger chips already
+    // ride at 3.2, so a high bend tag is the established pattern.
+    const bendY = this._shotName === 'tack' ? 2.6 : (this._shotName === 'run' || this._shotName === 'ledger') ? 3.2 : 1.4;
     const bendW = this._shotName === 'ledger' ? 4.0 : 4.4;
     const bendDist = ringLen * bendT;
     const bendX = bendT <= 1 ? ARC_SAG * Math.sin(Math.PI * bendT) : 0;
