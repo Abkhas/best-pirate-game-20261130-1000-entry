@@ -126,10 +126,33 @@ export class UI {
       // Static text, set once — the strip grows upward into empty sea,
       // so the fifth line costs nothing. If it crowds the strip at 256,
       // loop 2 cuts it (Part 1 + Part 2 are the lever; this is a bonus).
-      const q = document.createElement('div');
-      q.textContent = '“RUN HER DOWN, LADS.” — CAPT. MARLOWE';
-      q.style.cssText = 'font-size:19px;font-style:italic;color:#5a3a08;font-family:Georgia,serif;line-height:1.45;';
-      strip.appendChild(q);
+      // v34: THE QUOTE MOVES OFF THE SEA — the v33 gate's layout ding:
+      // the strip's quote line is one of the "quote lines" burying the
+      // sea ("'RAKING BROADSIDE ×3', quote lines, and stat blocks cover
+      // most of the water"). The quote leaves the strip for its own thin
+      // strip on the cover's free extreme edge — the LEFT edge, mid-height
+      // (the top-centre the brief suggested is occupied by the distance
+      // bar, and the top corners hold the bend + RANGE chips; the left
+      // edge at y360 is open sea, clear of the boss banner below and the
+      // bend chip above). Cover only — the same mode rule as the strip,
+      // via a style rule below. Same words, same voice — only the
+      // placement moves, and the bottom bar shrinks by a line. NOTE:
+      // the display MUST be controlled by the stylesheet rule, not an
+      // inline display:none — an inline display beats any selector, so
+      // an inline none would hide the quote forever (loop-1 bug: the
+      // quote was invisible on the cover).
+      if (!this._quoteTop) {
+        const hud = el('hud');
+        const q = document.createElement('div');
+        q.id = 'panel-quote-top';
+        q.textContent = '“RUN HER DOWN, LADS.” — CAPT. MARLOWE';
+        q.style.cssText = 'position:absolute;left:12px;top:360px;z-index:5;font-size:19px;font-style:italic;color:#5a3a08;font-family:Georgia,serif;line-height:1.45;padding:6px 18px;border:3px double #7a5c2e;background:linear-gradient(160deg, #dcc78c 0%, #cbb27a 55%, #bd9f66 100%);box-shadow:0 2px 0 rgba(58,40,8,0.7), 0 4px 12px rgba(10,30,40,0.45), inset 0 0 0 1px rgba(255,250,230,0.6);white-space:nowrap;';
+        if (hud) hud.appendChild(q);
+        const st = document.createElement('style');
+        st.textContent = '#panel-quote-top{display:none;}#hud.cover-mode #panel-quote-top{display:block;}';
+        document.head.appendChild(st);
+        this._quoteTop = q;
+      }
     }
   }
 
@@ -173,8 +196,34 @@ export class UI {
       p.style.background = 'linear-gradient(160deg, #dcc78c 0%, #cbb27a 55%, #bd9f66 100%)';
       p.style.boxShadow = '0 2px 0 rgba(58,40,8,0.7), 0 4px 12px rgba(10,30,40,0.45), inset 0 0 0 1px rgba(255,250,230,0.6), inset 0 0 18px rgba(58,40,8,0.28)';
     });
+    // v34: THE SEA, CLEAR — the sailing panels shrink to 16px (was 19px
+    // cargo / 18px manifest rows / 24px helm .big) + tighter leading, and
+    // hug the edges (the cargo's min-width drops so it no longer reaches
+    // toward the centre sea; the helm's min-width drops the same way).
+    // The v33 gate's layout ding: the panels "cover most of the water,
+    // which is exactly where swell and heel should read" — smaller panels
+    // on the extreme edges leave the central 60% of the sea clear. The
+    // manifest rows shrink the same way — at 16px the v33 wraps (crew
+    // row, yard row) resolve without cutting a system line. Market +
+    // tradeoff dial + contract are untouched.
     const cargo = el('panel-cargo');
-    if (cargo) { cargo.style.fontSize = '19px'; cargo.style.lineHeight = '1.6'; }
+    if (cargo) { cargo.style.fontSize = '16px'; cargo.style.lineHeight = '1.45'; cargo.style.minWidth = '260px'; }
+    const helm = el('panel-helm');
+    if (helm) {
+      helm.style.fontSize = '16px'; helm.style.minWidth = '440px';
+      const helmBig = helm.querySelector('.big');
+      if (helmBig) helmBig.style.fontSize = '20px';
+    }
+    for (const id of ['manifest-crew', 'manifest-goods', 'manifest-station-guns', 'manifest-station-sails', 'manifest-speed-guns', 'manifest-market', 'manifest-port', 'manifest-shipyard-slots', 'manifest-morale', 'manifest-charted', 'manifest-contract', 'manifest-log-1', 'manifest-log-2']) {
+      const row = el(id);
+      if (row) { row.style.fontSize = '16px'; row.style.lineHeight = '1.3'; }
+    }
+    // v34 loop 2: the crew row STILL wrapped at 16px ("BESS" fell to
+    // line 2) — 50 chars of bold names need ~500px and the card's inner
+    // width is ~500px. 15px on the roster row only buys the ~30px it
+    // needs; the other rows stay 16px.
+    const crewRow = el('manifest-crew');
+    if (crewRow) crewRow.style.fontSize = '15px';
     // the cut lines — hidden + emptied (their sync setText calls are gone)
     // v32: 'manifest-port' + 'manifest-shipyard-repairs' are BACK OUT of
     // this list — they are the market table's second row + the yard's
