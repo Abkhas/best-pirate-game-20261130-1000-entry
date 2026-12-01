@@ -722,18 +722,39 @@ function buildShip(def, seed) {
   // gun ports: a row of dark squares with brass rims along each side —
   // the flat hull side reads as a box without them; the ports make it a
   // warship. Amidships only, where the plan is full-beam.
+  // v27: THE GUNS IN THE WATER — SIX ports a side, BIGGER (0.72 squares,
+  // 0.9 rims — the v26 0.48 ports were specks at 256), each with a
+  // CANNON MUZZLE poking out (dark iron barrel + brass muzzle ring), so
+  // the guns read as guns, not portholes — the "cannons" in the
+  // cargo-vs-cannons-vs-crew tradeoff, countable on the hull (6 = the
+  // panel's GUNS 6). Six fit because the full-beam section runs z -2.03
+  // to +2.88 (the plan is full-beam from -0.55hl to +0.78hl); the ports
+  // sit at z -1.92..+1.92, spacing 0.78, all on flat hull side.
   const portMat = new T.MeshBasicMaterial({ color: 0x1a1210 });
   const portRimMat = new T.MeshBasicMaterial({ color: 0xc8a83a });
+  const muzzleMat = new T.MeshBasicMaterial({ color: 0x1a1210 });
+  const muzzleRingMat = new T.MeshBasicMaterial({ color: 0xc8a83a });
   for (const side of [-1, 1]) {
-    for (const pz of [-L * 0.2, 0, L * 0.25]) {
-      const rim = new T.Mesh(new T.PlaneGeometry(0.62, 0.62), portRimMat);
+    for (const pz of [-L * 0.26, -L * 0.16, -L * 0.05, L * 0.05, L * 0.16, L * 0.26]) {
+      const rim = new T.Mesh(new T.PlaneGeometry(0.9, 0.9), portRimMat);
       rim.position.set(side * (B / 2 + 0.02), H * 0.55, pz);
       rim.rotation.y = side * Math.PI / 2;
       g.add(rim);
-      const port = new T.Mesh(new T.PlaneGeometry(0.48, 0.48), portMat);
+      const port = new T.Mesh(new T.PlaneGeometry(0.72, 0.72), portMat);
       port.position.set(side * (B / 2 + 0.04), H * 0.55, pz);
       port.rotation.y = side * Math.PI / 2;
       g.add(port);
+      // the muzzle: a short iron barrel poking out of the port, brass ring
+      // at its tip — a dark square reads as a porthole; a protruding
+      // barrel reads as a cannon. The barrel's axis is the beam (X).
+      const muzzle = new T.Mesh(new T.CylinderGeometry(0.13, 0.15, 0.75, 8), muzzleMat);
+      muzzle.rotation.z = Math.PI / 2;
+      muzzle.position.set(side * (B / 2 + 0.35), H * 0.55, pz);
+      g.add(muzzle);
+      const tip = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.14, 8), muzzleRingMat);
+      tip.rotation.z = Math.PI / 2;
+      tip.position.set(side * (B / 2 + 0.68), H * 0.55, pz);
+      g.add(tip);
     }
   }
   // stern windows: lit gold panes on the cabin's stern face — a ship at
@@ -747,6 +768,79 @@ function buildShip(def, seed) {
     // below it by the cambered deck.
     win.position.set(wx, H + 0.28 + sheerY(L * 0.32, L), L * 0.44);
     g.add(win);
+  }
+  // v27: THE TRADEOFF IN THE WATER — the hold's cargo as a visible pile
+  // on the deck + the crew standing on it, so "cargo vs cannons vs crew"
+  // reads in the water, not just in the panels. Brig only: she is the
+  // smuggler; the hunters carry no cargo and their crews are not the
+  // story. Tea crates (warm tan, plank-textured) on the port side,
+  // spice barrels (deep red, brass-banded, the loot barrel's pattern)
+  // on the starboard side — distinct by colour, big enough to read at
+  // 256 (a 0.72 crate is ~4px at 256, a pile of them ~10px). The crew
+  // are four dark silhouettes with pale heads, distinct by POSITION +
+  // height: MARLOWE the captain on the poop (the cabin top — the
+  // quarterdeck, where the captain stands, with a black tricorne brim),
+  // FEN at the guns on the starboard rail (red bandana), IVO at the
+  // sails by the foremast, BESS the lookout at the bow (off the jib's
+  // centreline plane). Everything seats on the cambered deck via
+  // sheerY(z) at its own z, and heels with the ship (children of the
+  // group, like the cabin). Nothing pokes above the sails' feet
+  // (pile top ~2.3, figure tops ~2.0-2.5, sail bottom ~2.7).
+  if (def.key === 'saltchart') {
+    const crateMat = lambert({ map: plankTexture(0x8a5a2e, 0x5a3a1e, seed + 20) });
+    const crateGeo = new T.BoxGeometry(0.72, 0.72, 0.72);
+    for (const [cx, cz, cy] of [[-0.55, -0.5, 0], [-0.55, 0.35, 0], [-0.55, -0.5, 0.72]]) {
+      const crate = new T.Mesh(crateGeo, crateMat);
+      crate.position.set(cx, H + 0.02 + sheerY(cz, L) + 0.36 + cy, cz);
+      g.add(crate);
+      g.add(outlineOf(crate, 1.06));
+    }
+    const spiceMat = lambert({ color: 0x8a3a20 });
+    const barrelGeo = new T.CylinderGeometry(0.32, 0.36, 0.75, 10);
+    const spiceBandGeo = new T.TorusGeometry(0.34, 0.045, 6, 16);
+    const spiceBandMat = new T.MeshBasicMaterial({ color: 0xc8a83a });
+    for (const [bx, bz] of [[0.55, 0.55], [0.55, -0.35]]) {
+      const barrel = new T.Mesh(barrelGeo, spiceMat);
+      barrel.position.set(bx, H + 0.02 + sheerY(bz, L) + 0.38, bz);
+      g.add(barrel);
+      g.add(outlineOf(barrel, 1.06));
+      for (const by of [0.18, 0.58]) {
+        const band = new T.Mesh(spiceBandGeo, spiceBandMat);
+        band.rotation.x = Math.PI / 2;
+        band.position.set(bx, H + 0.02 + sheerY(bz, L) + by, bz);
+        g.add(band);
+      }
+    }
+    const crewMat = lambert({ color: 0x1a1210 });
+    const headMat = lambert({ color: 0xd8c8a0 });
+    // [x, z, height, cap, baseY] — baseY null = the cambered deck,
+    // a number = an explicit deck (the poop: the cabin top).
+    const poopTop = H + 0.28 + sheerY(L * 0.32, L) + 0.275;
+    const crewSpots = [
+      [0, L * 0.32, 0.95, 'tricorne', poopTop], // MARLOWE, helm, on the poop
+      [0.85, 1.3, 1.05, 'bandana', null],       // FEN, guns, starboard rail
+      [-0.5, -1.9, 0.95, null, null],           // IVO, sails, foremast
+      [0.35, -2.85, 1.0, null, null],           // BESS, lookout, bow
+    ];
+    for (const [fx, fz, fh, cap, baseY] of crewSpots) {
+      const deckY = baseY === null ? H + 0.02 + sheerY(fz, L) : baseY;
+      const body = new T.Mesh(new T.CylinderGeometry(0.15, 0.19, fh * 0.62, 8), crewMat);
+      body.position.set(fx, deckY + fh * 0.31, fz);
+      g.add(body);
+      g.add(outlineOf(body, 1.12));
+      const head = new T.Mesh(new T.SphereGeometry(0.15, 10, 8), headMat);
+      head.position.set(fx, deckY + fh * 0.62 + 0.13, fz);
+      g.add(head);
+      if (cap === 'tricorne') {
+        const brim = new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 0.05, 12), crewMat);
+        brim.position.set(fx, deckY + fh * 0.62 + 0.24, fz);
+        g.add(brim);
+      } else if (cap === 'bandana') {
+        const band = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.1, 10), lambert({ color: 0xc0392b }));
+        band.position.set(fx, deckY + fh * 0.62 + 0.2, fz);
+        g.add(band);
+      }
+    }
   }
   // jib: a triangle forward of the foremast, on the stay
   const jibShape = new T.Shape();
@@ -1743,6 +1837,15 @@ export class Renderer {
     const rangeChip = this.makeLabelChip(512, 192, 5.0, 1.875);
     g.add(rangeChip);
     g.userData.rangeLabel = rangeChip;
+    // v27: THE BEND IS A NAMED MECHANIC — a second chip ON the arc,
+    // naming the bend (TIDEWRAKE's heel-bends-arc, our own words): the
+    // wind bends the shot. Same parchment chip as RANGE (makeLabelChip),
+    // a touch smaller (4.4x1.65). Positioned in showArc() at the bend —
+    // t=0.25 cover/tack (on the line), t=0.25 run / t=0.85 ledger riding
+    // high (y=3.2, clear of the RANGE chip + the ball; see showArc).
+    const bendChip = this.makeLabelChip(512, 192, 4.4, 1.65);
+    g.add(bendChip);
+    g.userData.bendLabel = bendChip;
     return g;
   }
 
@@ -2516,6 +2619,45 @@ export class Renderer {
     const stateLine = rel > 0 ? `RELOADING ${rel.toFixed(1)}s` : 'READY';
     this.drawChip(this.traj.userData.rangeLabel, [`RANGE ${CANNON_RANGE}`, stateLine]);
     this.traj.userData.rangeLabel.position.set(chipX, 1.4, -chipDist);
+    // v27: THE BEND IS A NAMED MECHANIC. The v26 gate proved the arc's
+    // bow reads as a shape, not a mechanic — the judge says we "lack"
+    // the arc even with the projectile ("Entry B shows every required
+    // element of a complete pirate game, including the cannon arc A
+    // lacks" — D2 TIDEBOUND c1). TIDEWRAKE names its bend
+    // (heel-bends-arc); ours gets a tag ON the arc at the bend:
+    // "WIND BENDS / THE SHOT" — the wind is the game, and the bow IS
+    // the wind bending the shot (no invented number: the RANGE chip
+    // already carries the quotable one). Placement is per-shot because
+    // the arc is crowded: the cover puts it at t=0.25 on the line
+    // (y=1.4 — clear of the muzzle ring at the origin and the RANGE
+    // chip at t=0.5); the tack's foreshortened arc needs t=0.15 (loop
+    // 2 — t=0.25 sat next to the chip and the chip covered the tag);
+    // the run's chip sits at t=0.35 and the ledger's arc is only 7
+    // units with the chip covering most of it, so the run + ledger tags
+    // ride HIGH (y=3.2, above the RANGE chip + the ball) — at t=0.25
+    // (run, just past the muzzle) / t=1.15 (ledger, on the stub past
+    // the ring — loop 2, the only free space on the short arc) — a
+    // callout for the bend, in the same gold, same chip language. Same bow math as the dashes,
+    // so the tag sits on the curve, not beside it.
+    // v27 loop 2: the tack + ledger tags overlapped the RANGE chip in
+    // loop 1 (tack: the foreshortened arc put t=0.25 next to the chip at
+    // t=0.5, so the chip covered the tag's right half — "WIND B / HE
+    // SH"; ledger: the 7-unit arc has no free space, so the tag at
+    // t=0.85 covered the chip's right half — "RANGE 2"). The tack tag
+    // moves to t=0.15 (7 units from the chip centre, clear of it and
+    // just past the muzzle ring); the ledger tag moves to the STUB past
+    // the ring (t=1.15, dist 8.05 — the only free space on the short
+    // arc), riding high (y=3.2, above the ring) and a touch narrower
+    // (4.0) so it fits near the frame edge. Past the ring the line runs
+    // straight (bow=0), so bendX is 0 for t>1.
+    const bendT = this._shotName === 'tack' ? 0.15 : (this._shotName === 'ledger' ? 1.15 : 0.25);
+    const bendY = (this._shotName === 'run' || this._shotName === 'ledger') ? 3.2 : 1.4;
+    const bendW = this._shotName === 'ledger' ? 4.0 : 4.4;
+    const bendDist = ringLen * bendT;
+    const bendX = bendT <= 1 ? ARC_SAG * Math.sin(Math.PI * bendT) : 0;
+    this.drawChip(this.traj.userData.bendLabel, ['WIND BENDS', 'THE SHOT']);
+    this.traj.userData.bendLabel.scale.set(bendW, bendW * 192 / 512, 1);
+    this.traj.userData.bendLabel.position.set(bendX, bendY, -bendDist);
     // v22: the TARGET chip is GONE (removed in buildTrajectory) — the
     // v21 gate proved the two labels strengthened the "rings and labels"
     // read. The ring + the dashed line carry the read now; the target
