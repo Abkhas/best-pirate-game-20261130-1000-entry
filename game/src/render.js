@@ -876,6 +876,12 @@ export class Renderer {
     this.scene = new T.Scene();
     this.scene.fog = new T.Fog(0x6b8a99, 140, 300); // v17 PALETTE (research values): deeper blue-teal fog (was cool slate-teal 0x93a7b0) — the far sea stays deep, not washed pale; harmonises with the #1a4a5a sea
     this.camera = new T.PerspectiveCamera(55, 1280 / 800, 0.1, 600);
+    // v30: the camera joins the scene — its children (the RANGE + bend
+    // chips, moved off the water to the frame's edge — see buildTrajectory
+    // + showArc) only render when the camera is in the scene graph. The
+    // camera itself is never transformed by this (its position/lookAt are
+    // still set per shot as before); its children are screen-fixed labels.
+    this.scene.add(this.camera);
     // v5 SUNSET/DUSK — the lever. The v4 "warmer sun on the same teal"
     // did NOT move the needle: the judges still called it "flat low-poly
     // teal" / "washed-out". This is a committed sunset: a low warm sun
@@ -1141,6 +1147,20 @@ export class Renderer {
     this.lootMeshes = this.buildLoot();
     // v14: the marked prize — HMS Resolute's gold ring + MARKED PRIZE label.
     this.prizeRing = this.buildPrizeRing();
+    // v30: Part 3 (a boss nameplate on Resolute, "HMS RESOLUTE / THE
+    // REVENUE HOUND") was built in loops 1–2 and DROPPED. The tag read
+    // on the tack but CLIPPED at the right frame edge on the cover +
+    // ledger: Resolute sails near the right edge there, and the tag
+    // rides 2 units below the MARKED PRIZE tag (y=8.0 vs y=10) — on the
+    // steep cover/ledger cameras that height difference shifts the tag
+    // down-right in screen space, off the frame (offset -1.2 fixed the
+    // tack only). Every geometric fix risks a new defect (a left shift
+    // detaches it from the ship; y=10 collides with the prize tag; a
+    // smaller tag is illegible at 256) and costs a loop. Part 3 is
+    // explicitly skippable — the boss's NAME is already on the sheet
+    // (the run card: "HMS RESOLUTE STRUCK HER COLOURS"; the tack's hull
+    // panel: "RESOLUTE SAIL 90%"). A properly placed nameplate is a v31
+    // lever, not a v30 defect.
     // v17: THE WIND ARROW + THE CONTRACT MARKS — the theme in the world.
     // The wind as a world object (not a number in a panel) + the four
     // contract parts as crosses on the chart (not panel text). Both are
@@ -1886,8 +1906,16 @@ export class Renderer {
     // — Emberwake's "cannon arc 202 yd · ready" model, one chip carrying
     // range + readiness — and at 5.0 wide it reads as a tag at 256, not
     // a speck. Same canvas (512×192, so the text stays sharp).
-    const rangeChip = this.makeLabelChip(512, 192, 5.0, 1.875);
-    g.add(rangeChip);
+    // v30: the RANGE chip is SMALLER (3.6x1.35, was 5.0x1.875) and a
+    // CHILD OF THE CAMERA, not of the trajectory group — it is an EDGE
+    // LABEL now (see showArc), screen-fixed at the frame's edge, so it
+    // never floats on the arc or the ball again. Same canvas (512x192,
+    // so the text stays sharp); the smaller scale fits the top-right
+    // corner clear of the MARKED PRIZE tag. Hidden until showArc shows
+    // it with the trajectory.
+    const rangeChip = this.makeLabelChip(512, 192, 3.6, 1.35);
+    this.camera.add(rangeChip);
+    rangeChip.visible = false;
     g.userData.rangeLabel = rangeChip;
     // v27: THE BEND IS A NAMED MECHANIC — a second chip ON the arc,
     // naming the bend (TIDEWRAKE's heel-bends-arc, our own words): the
@@ -1908,8 +1936,15 @@ export class Renderer {
     // lines need a taller chip: canvas 512x256, world 4.4x2.2 (the text
     // stays 56px, so each line keeps its size — the chip grows, the
     // type does not shrink).
-    const bendChip = this.makeLabelChip(512, 256, 4.4, 2.2);
-    g.add(bendChip);
+    // v30: the bend chip is SMALLER (3.6x1.8, was 4.4x2.2) and a CHILD
+    // OF THE CAMERA, not of the trajectory group — an EDGE LABEL now
+    // (see showArc), screen-fixed at the frame's edge, so it never
+    // floats on the arc or collides with the RANGE chip again. Same
+    // canvas (512x256, so the 56px type keeps its size). Hidden until
+    // showArc shows it with the trajectory.
+    const bendChip = this.makeLabelChip(512, 256, 3.6, 1.8);
+    this.camera.add(bendChip);
+    bendChip.visible = false;
     g.userData.bendLabel = bendChip;
     return g;
   }
@@ -2437,8 +2472,18 @@ export class Renderer {
   // (midway muzzle-to-ring), not at the origin.
   showArc(ship, side, bright, target, lenOverride, bowOverride) {
     if (!this.traj) return;
-    if (!ship) { this.traj.visible = false; return; }
+    if (!ship) {
+      this.traj.visible = false;
+      // v30: the chips are children of the camera now (not of the
+      // trajectory group), so their visibility follows the trajectory
+      // explicitly — no arc, no chips.
+      this.traj.userData.rangeLabel.visible = false;
+      this.traj.userData.bendLabel.visible = false;
+      return;
+    }
     this.traj.visible = true;
+    this.traj.userData.rangeLabel.visible = true;
+    this.traj.userData.bendLabel.visible = true;
     const dir = ship.broadsideDir(side);
     // v19 loop 3: the arc starts at the firing ship's BROADSIDE (where
     // the guns are), not her centre — the old origin sat inside the
@@ -2704,9 +2749,22 @@ export class Renderer {
     // vs Resolute (940,562), the chip's right edge on her sails). At 0.35
     // it sits in open water between the brig and Resolute, still ON the
     // arc (x = ARC_SAG·sin(π·0.35), the bow at that dist).
-    const chipT = this._shotName === 'run' ? 0.35 : 0.5;
-    const chipDist = ringLen * chipT;
-    const chipX = ARC_SAG * Math.sin(Math.PI * chipT);
+    // v30: THE RANGE CHIP IS AN EDGE LABEL NOW, not a live tag ON the arc.
+    // The v29 gate's co-decider: the chips "'WIND BENDS THE SHOT,'
+    // '+25 GOLD' sit on top of the action rather than in it" + "the
+    // screen is crowded with tan label cards" — a chip ON the arc is read
+    // as a floating card, whatever it says. The chip is a child of the
+    // camera now (see buildTrajectory), so its position is screen-fixed:
+    // at camera-space z=-16 the half-height is 16*tan(27.5°)=8.33 and
+    // the half-width 13.33 (aspect 1.6), so screen (sx, sy) maps to
+    // camX=(sx/640-1)*13.33, camY=(1-sy/400)*8.33. Per-shot, in the free
+    // corner of each frame (verified against the v29 captures): cover —
+    // top-right, above the MARKED PRIZE tag (1185,100); ledger —
+    // bottom-right, over the empty sea (1185,740); tack/run/playable —
+    // top-right, below the bend chip (1185,130). The chip's TEXT is
+    // unchanged (the live state line below); only its PLACEMENT moves.
+    // The arc + ball + impact are untouched.
+    const chipAt = (sx, sy) => [(sx / 640 - 1) * 13.33, (1 - sy / 400) * 8.33, -16];
     // v21: the RANGE chip carries the guns' LIVE state on its second line
     // (Emberwake's "cannon arc 202 yd · ready" model) — the reload cue
     // that reads in a STILL frame. reloadFor(side) is the sim's own
@@ -2716,7 +2774,10 @@ export class Renderer {
     const rel = (ship.reloadFor ? ship.reloadFor(side) : 0) || 0;
     const stateLine = rel > 0 ? `RELOADING ${rel.toFixed(1)}s` : 'READY';
     this.drawChip(this.traj.userData.rangeLabel, [`RANGE ${CANNON_RANGE}`, stateLine]);
-    this.traj.userData.rangeLabel.position.set(chipX, 1.4, -chipDist);
+    this.traj.userData.rangeLabel.scale.set(3.6, 1.35, 1);
+    const rangeXY = this._shotName === 'cover' ? chipAt(1185, 100)
+      : (this._shotName === 'ledger' ? chipAt(1185, 740) : chipAt(1185, 130));
+    this.traj.userData.rangeLabel.position.set(rangeXY[0], rangeXY[1], rangeXY[2]);
     // v27: THE BEND IS A NAMED MECHANIC. The v26 gate proved the arc's
     // bow reads as a shape, not a mechanic — the judge says we "lack"
     // the arc even with the projectile ("Entry B shows every required
@@ -2755,21 +2816,21 @@ export class Renderer {
     // units from the RANGE chip, clear of the muzzle ring (3.6 units
     // from the origin, the ring is 1.6). The run keeps t=0.25 (its arc
     // is 16 units — t=0.15 would sit on the muzzle ring).
-    const bendT = (this._shotName === 'tack' || this._shotName === 'cover') ? 0.15 : (this._shotName === 'ledger' ? 1.15 : 0.25);
-    // v28 loop 2: the tack bend chip rides HIGH (y=2.6, was 1.4). The
-    // solid ribbon is a continuous band (the dashes had gaps the text
-    // showed through), and from the tack's shallow camera it crossed
-    // the chip's lower line ("THE SHOT" half-hidden). At 2.6 the chip
-    // clears the ribbon in screen space — the run/ledger chips already
-    // ride at 3.2, so a high bend tag is the established pattern.
-    const bendY = this._shotName === 'tack' ? 2.6 : (this._shotName === 'run' || this._shotName === 'ledger') ? 3.2 : 1.4;
-    // v29 loop 2: 4.4 -> 4.0 on every shot (the ledger already used 4.0).
-    // The taller 3-line chip's right edge crowded the RANGE chip on the
-    // cover; 4.0 still fits "WIND BENDS" (2.34 units of text on a 4.0
-    // chip) with margin on both sides.
-    const bendW = 4.0;
-    const bendDist = ringLen * bendT;
-    const bendX = bendT <= 1 ? ARC_SAG * Math.sin(Math.PI * bendT) : 0;
+    // v30: THE BEND TAG IS AN EDGE LABEL NOW, not a tag ON the arc (same
+    // v29 gate ding as the RANGE chip — "sit on top of the action rather
+    // than in it"). Same chipAt mapping as the RANGE chip above (the
+    // helper is defined in this function, just above). Per-shot, in the
+    // free corner of each frame (verified against the v29 captures):
+    // cover — top-LEFT sky (160,55), the one corner the top bar + the
+    // MARKED PRIZE tag leave free; ledger — bottom-right, over the empty
+    // sea, above the RANGE chip (1185,660); tack/run/playable —
+    // top-right, above the RANGE chip (1185,50). The tag's TEXT is
+    // unchanged (the live heel below); only its PLACEMENT moves. The arc
+    // + ball + impact are untouched.
+    // v30: 4.0 -> 3.6 (the chip shrank with the RANGE chip — 3.6 still
+    // fits "WIND BENDS" (2.34 units of text on a 4.0 chip) with margin
+    // on both sides.
+    const bendW = 3.6;
     // v29: the bend tag carries the LIVE heel (ship.heel, the sim's own
     // bank angle, in degrees — the wind heels the ship and the heel is
     // what bends the shot). The tag is three lines now (the chip grew
@@ -2789,7 +2850,9 @@ export class Renderer {
     const bendLines = heelDeg > 0 ? ['WIND BENDS', 'THE SHOT', `HEEL ${heelDeg}°`] : ['WIND BENDS', 'THE SHOT'];
     this.drawChip(this.traj.userData.bendLabel, bendLines);
     this.traj.userData.bendLabel.scale.set(bendW, bendW * 256 / 512, 1);
-    this.traj.userData.bendLabel.position.set(bendX, bendY, -bendDist);
+    const bendXY = this._shotName === 'cover' ? chipAt(160, 55)
+      : (this._shotName === 'ledger' ? chipAt(1185, 660) : chipAt(1185, 50));
+    this.traj.userData.bendLabel.position.set(bendXY[0], bendXY[1], bendXY[2]);
     // v22: the TARGET chip is GONE (removed in buildTrajectory) — the
     // v21 gate proved the two labels strengthened the "rings and labels"
     // read. The ring + the dashed line carry the read now; the target

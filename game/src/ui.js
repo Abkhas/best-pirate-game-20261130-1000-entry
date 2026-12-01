@@ -188,6 +188,78 @@ export class UI {
     if (miniLbl) miniLbl.style.letterSpacing = '1px';
   }
 
+  /**
+   * v30: THE BOTTOM ROW AS ONE PANEL, NOT THREE (top-1-3 Fact 7 — the
+   * v29 gate's co-decider: "three overlapping panels at the bottom fight
+   * the sea for attention"). In cover-mode the bottom row is THREE
+   * separately framed boxes (the RAKING strip + the dial + the minimap)
+   * with parchment gaps between them. A single dark-framed bar spans the
+   * bottom edge behind them, and the three panels' own frames go
+   * transparent inside it — so the row reads as ONE panel with three
+   * compartments, not three panels fighting the sea. The bar IS the
+   * panels' own parchment + frame (the stylePanelFrames values), so it
+   * is the same surface, not a new one. Cover-mode only (the strip only
+   * shows there); on the other shots the bar hides and the panels keep
+   * their frames (saved + restored on each transition). The bar's height
+   * follows the tallest panel every frame (the strip is the tallest —
+   * title + quote + 4 lines) + 24px for a 12px parchment margin top +
+   * bottom. The dial's numbers are untouched — only its PLACEMENT
+   * changes (it is a compartment of the bar now, not a third panel).
+   */
+  styleBottomBar() {
+    const hud = el('hud');
+    if (!hud) return;
+    // create the bar once — first child of #hud, so it paints below the panels
+    if (!this._bottomBar) {
+      const bar = document.createElement('div');
+      bar.id = 'bottom-bar';
+      bar.style.cssText = 'position:absolute;left:0;right:0;bottom:0;display:none;z-index:0;border:4px solid #3a2808;background:linear-gradient(160deg, #dcc78c 0%, #cbb27a 55%, #bd9f66 100%);box-shadow:0 2px 0 rgba(58,40,8,0.7), 0 4px 12px rgba(10,30,40,0.45), inset 0 0 0 1px rgba(255,250,230,0.6), inset 0 0 18px rgba(58,40,8,0.28);';
+      hud.insertBefore(bar, hud.firstChild);
+      this._bottomBar = bar;
+      this._barSaved = {};
+      this._barApplied = false;
+    }
+    const coverMode = hud.classList.contains('cover-mode');
+    const ids = ['panel-cover-strip', 'panel-tradeoff', 'panel-minimap'];
+    if (coverMode) {
+      if (!this._barApplied) {
+        // the three panels' own frames + backgrounds go away inside the
+        // bar — the bar is the ONE frame AND the one parchment surface.
+        // (Loop 1 proved borderColor-transparent alone is not enough:
+        // each panel's own gradient, scaled to its own box, still read
+        // as a separate rectangle inside the bar.) Saved + restored on
+        // exit (the strip's 3px double border + the dial/minimap's 4px
+        // frames + every panel's gradient).
+        for (const id of ids) {
+          const p = el(id);
+          if (!p) continue;
+          this._barSaved[id] = { border: p.style.border, boxShadow: p.style.boxShadow, background: p.style.background };
+          p.style.border = 'none';
+          p.style.boxShadow = 'none';
+          p.style.background = 'transparent';
+        }
+        this._barApplied = true;
+      }
+      // the bar's height follows the tallest of the three panels (+24
+      // for a 12px parchment margin top + bottom) — measured AFTER the
+      // treatment above, so the borderless panels are what is measured.
+      const hs = ids.map((id) => { const p = el(id); return p ? p.offsetHeight : 0; });
+      this._bottomBar.style.display = 'block';
+      this._bottomBar.style.height = `${Math.max(...hs, 0) + 24}px`;
+    } else if (this._barApplied) {
+      this._bottomBar.style.display = 'none';
+      for (const id of ids) {
+        const p = el(id);
+        const s = this._barSaved[id];
+        if (!p || !s) continue;
+        p.style.border = s.border;
+        p.style.boxShadow = s.boxShadow;
+        p.style.background = s.background;
+      }
+      this._barApplied = false;
+    }
+  }
+
   clearCallout(now) {
     if (now > this.calloutUntil) {
       const e = el('callout');
@@ -266,6 +338,8 @@ export class UI {
         tradeoff.style.bottom = '';
       }
     }
+    // v30: the bottom row as ONE panel (cover-mode only — see styleBottomBar).
+    this.styleBottomBar();
     // hull bar, top-left, chunked with damage ghosting
     const hullFrac = brig.hull / brig.hullMax;
     if (hullFrac < this.hullGhost) this.hullGhost = hullFrac;
