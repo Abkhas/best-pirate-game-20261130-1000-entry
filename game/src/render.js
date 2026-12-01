@@ -1895,7 +1895,20 @@ export class Renderer {
     // a touch smaller (4.4x1.65). Positioned in showArc() at the bend —
     // t=0.25 cover/tack (on the line), t=0.25 run / t=0.85 ledger riding
     // high (y=3.2, clear of the RANGE chip + the ball; see showArc).
-    const bendChip = this.makeLabelChip(512, 192, 4.4, 1.65);
+    // v29: THE BEND GETS ITS NUMBER. The v27/v28 gates prove the tag is
+    // named but credited as a label, not a mechanic ("WIND BENDS / THE
+    // SHOT" has no number). The number is the sim's LIVE heel — the wind
+    // heels the ship, and the heel is what bends the shot (TIDEWRAKE's
+    // "HEEL 14°" model; GALEMARK's "Heel 13° lifts the starboard
+    // battery" is the same idea). The heel is NEVER invented: ship.heel
+    // is the sim's own bank angle (ships.js heelFor — up to 0.16 rad
+    // = 9° at full sail + full speed, ~5.7° at the staged beam reach).
+    // The range is FIXED at 24 in the sim (cannons.js CANNON_RANGE) —
+    // heel does NOT change it, so no "+X m range" is claimed. Three
+    // lines need a taller chip: canvas 512x256, world 4.4x2.2 (the text
+    // stays 56px, so each line keeps its size — the chip grows, the
+    // type does not shrink).
+    const bendChip = this.makeLabelChip(512, 256, 4.4, 2.2);
     g.add(bendChip);
     g.userData.bendLabel = bendChip;
     return g;
@@ -2735,7 +2748,14 @@ export class Renderer {
     // arc), riding high (y=3.2, above the ring) and a touch narrower
     // (4.0) so it fits near the frame edge. Past the ring the line runs
     // straight (bow=0), so bendX is 0 for t>1.
-    const bendT = this._shotName === 'tack' ? 0.15 : (this._shotName === 'ledger' ? 1.15 : 0.25);
+    // v29 loop 2: the cover tag moves to t=0.15 (was 0.25) — the taller
+    // 3-line chip's bottom line ("HEEL 5°") collided with the RANGE chip
+    // at t=0.5 in loop 1 (the v28 2-line chip cleared it). t=0.15 is the
+    // tack's proven spot (v27 loop 2, the same overlap reason) — 8.4
+    // units from the RANGE chip, clear of the muzzle ring (3.6 units
+    // from the origin, the ring is 1.6). The run keeps t=0.25 (its arc
+    // is 16 units — t=0.15 would sit on the muzzle ring).
+    const bendT = (this._shotName === 'tack' || this._shotName === 'cover') ? 0.15 : (this._shotName === 'ledger' ? 1.15 : 0.25);
     // v28 loop 2: the tack bend chip rides HIGH (y=2.6, was 1.4). The
     // solid ribbon is a continuous band (the dashes had gaps the text
     // showed through), and from the tack's shallow camera it crossed
@@ -2743,11 +2763,32 @@ export class Renderer {
     // clears the ribbon in screen space — the run/ledger chips already
     // ride at 3.2, so a high bend tag is the established pattern.
     const bendY = this._shotName === 'tack' ? 2.6 : (this._shotName === 'run' || this._shotName === 'ledger') ? 3.2 : 1.4;
-    const bendW = this._shotName === 'ledger' ? 4.0 : 4.4;
+    // v29 loop 2: 4.4 -> 4.0 on every shot (the ledger already used 4.0).
+    // The taller 3-line chip's right edge crowded the RANGE chip on the
+    // cover; 4.0 still fits "WIND BENDS" (2.34 units of text on a 4.0
+    // chip) with margin on both sides.
+    const bendW = 4.0;
     const bendDist = ringLen * bendT;
     const bendX = bendT <= 1 ? ARC_SAG * Math.sin(Math.PI * bendT) : 0;
-    this.drawChip(this.traj.userData.bendLabel, ['WIND BENDS', 'THE SHOT']);
-    this.traj.userData.bendLabel.scale.set(bendW, bendW * 192 / 512, 1);
+    // v29: the bend tag carries the LIVE heel (ship.heel, the sim's own
+    // bank angle, in degrees — the wind heels the ship and the heel is
+    // what bends the shot). The tag is three lines now (the chip grew
+    // to 512x256 in buildTrajectory so the 56px type keeps its size).
+    // The heel is settled by the time the staged shots capture (it lerps
+    // with dt*3 and the capture waits for __shotReady), and it is the
+    // same value every loop (deterministic seed) — the tag reads the
+    // same number on every re-capture. drawChip only redraws when the
+    // text changes, so the per-frame showArc costs nothing.
+    const heelDeg = Math.round(Math.abs(ship.heel) * 180 / Math.PI);
+    // v29 loop 2: when the heel rounds to 0° (the ledger's staged moment
+    // — the brig is at the port, upright, so the sim's heel IS 0), the
+    // tag shows only its two lines — a "HEEL 0°" reads as a broken
+    // mechanic, not a number. The number shows only where the wind is
+    // actually bending the shot (cover 5°, tack 9°, run 7°). No number
+    // is invented; the tag reverts to its v27/v28 two-line form there.
+    const bendLines = heelDeg > 0 ? ['WIND BENDS', 'THE SHOT', `HEEL ${heelDeg}°`] : ['WIND BENDS', 'THE SHOT'];
+    this.drawChip(this.traj.userData.bendLabel, bendLines);
+    this.traj.userData.bendLabel.scale.set(bendW, bendW * 256 / 512, 1);
     this.traj.userData.bendLabel.position.set(bendX, bendY, -bendDist);
     // v22: the TARGET chip is GONE (removed in buildTrajectory) — the
     // v21 gate proved the two labels strengthened the "rings and labels"

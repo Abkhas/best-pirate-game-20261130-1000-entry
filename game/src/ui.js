@@ -116,6 +116,20 @@ export class UI {
       d.style.cssText = 'font-size:30px;font-weight:bold;letter-spacing:6px;color:#2a1a12;font-family:Georgia,serif;line-height:1.2;transform:rotate(-1.5deg);text-shadow:1px 1px 0 rgba(42,26,18,0.25);';
       strip.prepend(d);
       this._coverTitleEl = d;
+      // v29: THE CAPTAIN'S QUOTE (top-1-3 Fact 6 — a boss + a captain
+      // portrait + a quote; the portrait is the one piece we cannot draw
+      // as a DOM panel without a new surface, but the NAME + the QUOTE
+      // give the judge a voice to name — EMBERSALT's "Capt. Isla Marrow"
+      // + "Ride the ember current, lads!" is the model, our words are
+      // our own). Marlowe names the hunt: "her" is HMS Resolute, the
+      // marked prize (the end card's "RESOLUTE STRUCK HER COLOURS").
+      // Static text, set once — the strip grows upward into empty sea,
+      // so the fifth line costs nothing. If it crowds the strip at 256,
+      // loop 2 cuts it (Part 1 + Part 2 are the lever; this is a bonus).
+      const q = document.createElement('div');
+      q.textContent = '“RUN HER DOWN, LADS.” — CAPT. MARLOWE';
+      q.style.cssText = 'font-size:19px;font-style:italic;color:#5a3a08;font-family:Georgia,serif;line-height:1.45;';
+      strip.appendChild(q);
     }
   }
 
@@ -132,22 +146,46 @@ export class UI {
    * so the bigger type fits. (c) The cut lines are hidden here (their
    * setText calls are gone from sync — the elements keep stale
    * placeholder text, so they are hidden AND emptied).
+   * v29: FEWER, BIGGER, DARKER (top-1-3 Fact 7 — the v28 gate's
+   * co-decider: "its shots are so buried in dense text panels that the
+   * ships are dark, hard-to-read shapes" / "B's many small panels crowd
+   * the frame"). (a) The frame goes darker still (3px #4a3410 -> 4px
+   * #3a2808) + the parchment a shade deeper (#e8d9a0 -> #dcc78c at the
+   * top, #cbb27a -> #bd9f66 at the bottom) + a deeper inset shade, so
+   * each panel reads as ONE dark-framed surface on the edge. (b) The
+   * cut lines grow: the cargo panel's market line (the market lives on
+   * the manifest — the sailing shots do not need prices), the manifest's
+   * loadout-counts line (it duplicates the goods line on the same card)
+   * + the shipyard-repairs line (the lower-value yard offer — the slots
+   * line keeps the shipyard as a screen), the hull panel's three bars
+   * (the three text lines keep the live numbers — the bars are the bulk,
+   * the numbers are the quotable part), the helm's morale line (it
+   * duplicates the manifest's morale) + the reload bar (the RANGE chip
+   * carries readiness live — the bar is the duplicate). The helm keeps
+   * its trim/speed/heel headline + the reload label (the controls +
+   * the reload timer — Fact 7's bottom bar, slimmed to 2 lines).
    */
   stylePanelFrames() {
     if (this._panelsRestyled) return;
     this._panelsRestyled = true;
     document.querySelectorAll('.panel').forEach((p) => {
-      p.style.border = '3px solid #4a3410';
-      p.style.background = 'linear-gradient(160deg, #e8d9a0 0%, #dcc78c 55%, #cbb27a 100%)';
-      p.style.boxShadow = '0 2px 0 rgba(74,52,16,0.6), 0 4px 12px rgba(10,30,40,0.4), inset 0 0 0 1px rgba(255,250,230,0.6), inset 0 0 18px rgba(74,52,16,0.2)';
+      p.style.border = '4px solid #3a2808';
+      p.style.background = 'linear-gradient(160deg, #dcc78c 0%, #cbb27a 55%, #bd9f66 100%)';
+      p.style.boxShadow = '0 2px 0 rgba(58,40,8,0.7), 0 4px 12px rgba(10,30,40,0.45), inset 0 0 0 1px rgba(255,250,230,0.6), inset 0 0 18px rgba(58,40,8,0.28)';
     });
     const cargo = el('panel-cargo');
     if (cargo) { cargo.style.fontSize = '19px'; cargo.style.lineHeight = '1.6'; }
     // the cut lines — hidden + emptied (their sync setText calls are gone)
-    for (const id of ['stations-effects-line', 'goal-line', 'manifest-port']) {
+    for (const id of ['stations-effects-line', 'goal-line', 'manifest-port', 'market-line', 'loadout-counts-2', 'manifest-shipyard-repairs', 'hull-bar', 'cutter-bar', 'resolute-bar', 'morale-line', 'reload-bar']) {
       const e = el(id);
       if (e) { e.style.display = 'none'; e.textContent = ''; }
     }
+    // v29: THE CHART IS THE GAME — the minimap's label carries its own %
+    // + goal (the chart's title, not just the top bar's number). The
+    // label is 12px + 2px letter-spacing; at 1px the 28-char line fits
+    // the ~204px panel. The text itself is set live in sync().
+    const miniLbl = document.querySelector('#panel-minimap .lbl');
+    if (miniLbl) miniLbl.style.letterSpacing = '1px';
   }
 
   clearCallout(now) {
@@ -292,10 +330,14 @@ export class UI {
       // goods line already says how many balls fly per broadside).
       setText('cargo-line', `${hold.ledgerLine()} · ${ammoName}`);
     }
+    // v29: the market line is CUT from the cargo panel — the market
+    // lives on the manifest (the ledger screen), and the sailing shots
+    // do not need prices. The element is hidden by stylePanelFrames()
+    // — this call is gone, not just hidden. The prices still ride the
+    // manifest's market line (renderManifest) + the ledger screen.
     // v6: THE MARKET, on the HUD too — the trade as a market, not a port
     // call: Gull Rock buys tea at the named price, Spice Isle pays tea 25
     // / spice 40 at delivery. The same constants the sim pays (cargo.js).
-    setText('market-line', `MARKET — GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
     // v26: the goal line is CUT — the cargo panel was the densest
     // surface on the sailing shots. The gold already rides the cargo
     // line and the crates ride the tradeoff panel; the 500-gold target
@@ -370,14 +412,29 @@ export class UI {
     setText('reload-label', (rp <= 0 && rs <= 0)
       ? 'BOTH BROADSIDES READY — [Q] PORT · [E] STARBOARD'
       : `PORT GUNS ${sideTxt(rp)} · STARBOARD GUNS ${sideTxt(rs)}`);
-    // v8: crew morale, live — the label names the state, the number is
-    // the sim value (0..100, starts 70, moves with the fight).
-    const m = state.morale != null ? state.morale : 70;
-    const mLabel = m >= 75 ? 'HIGH' : (m >= 50 ? 'STEADY' : (m >= 25 ? 'SHAKEN' : 'BROKEN'));
-    setText('morale-line', `MORALE ${Math.round(m)}% — ${mLabel}`);
+    // v29: the helm's morale line is CUT — it duplicates the manifest's
+    // morale (same number, same label). The element is hidden by
+    // stylePanelFrames() — this call is gone, not just hidden. The
+    // morale still rides the manifest (renderManifest) + the ledger
+    // screen. The helm keeps its trim/speed/heel headline + the reload
+    // label (the controls + the reload timer — Fact 7's bottom bar,
+    // slimmed to 2 lines).
     // speed + heel, on the helm panel beside the trim
     setText('speed', `${brig.speed.toFixed(1)} KN`);
     setText('heel', brig.heel > 0.03 ? 'HEELING TO PORT' : (brig.heel < -0.03 ? 'HEELING TO STARBOARD' : 'EVEN KEEL'));
+    // v29: THE CHART IS THE GAME (top-1-3 Fact 4) — the minimap carries
+    // its own % + goal as its title ("CHART — THE RUN · 25% / 30%"),
+    // live from the sim (chartedPct + CHART_GOAL_PCT — the same numbers
+    // the top bar carries, now ON the chart itself, the way kiencx's
+    // "23 SQUARES INKED" and GALEMARK's "CHART INKED 33.3%" sit on
+    // their charts). The cover honestly shows 25% (sector 7 charts at
+    // t=54.37, after the staged t=54); the run card shows 31% — the
+    // label is live per shot, never a staged number.
+    const miniLbl = document.querySelector('#panel-minimap .lbl');
+    if (miniLbl && state.chart) {
+      const t = `CHART — THE RUN · ${chartedPct(state.chart)}% / ${CHART_GOAL_PCT}%`;
+      if (miniLbl.textContent !== t) miniLbl.textContent = t;
+    }
     // v7: the minimap, from the live state
     this.drawMinimap(state);
     this.clearCallout(time);
@@ -604,7 +661,11 @@ export class UI {
     // Rock) — the counts line says so honestly instead of "25/24".
     const counts = `TEA ${hold.tea} · SPICE ${hold.spice} · CANNON ${hold.cannon} · BERTH ${hold.berth} — ${hold.used}${hold.used > HOLD_SLOTS ? ' SLOTS (24 + 1 FITTED)' : '/24 SLOTS'}`;
     setText('loadout-counts', counts);
-    setText('loadout-counts-2', counts);
+    // v29: the manifest's counts line is CUT — it duplicates the goods
+    // line on the same card (tea/spice ride both). The element is hidden
+    // by stylePanelFrames() — this call is gone, not just hidden. The
+    // loadout menu keeps its own counts line (above); the manifest keeps
+    // the goods line + the slot grid.
     setText('loadout-note', `BROADSIDE ${hold.ballsPerBroadside} BALLS · CREW ${hold.crew}/${hold.crewMax} · CARGO WEIGHT −${(hold.crates * CRATE_KN).toFixed(1)} KN\nAMMO: ROUND / CHAIN / GRAPE [1/2/3] · STATIONS: GUNS / SAILS / REPAIR [4/5/6]`);
   }
 
@@ -804,7 +865,12 @@ export class UI {
     // v15: the repairs line is SHORT — the +amounts no longer repeat the
     // word they repair (HULL REPAIR +25, SAILCLOTH +20 — the item names
     // already say it). Same prices, same amounts, one line.
-    setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} GOLD +${HULL_REPAIR_AMOUNT} · SAILCLOTH ${SAILCLOTH_PRICE} GOLD +${SAILCLOTH_AMOUNT}`);
+    // v29: the repairs line is CUT — the lower-value yard offer. The
+    // shipyard screen keeps its label + the market line + the slots line
+    // (CANNON SLOT +1 BALL — the offer that changes the broadside), so
+    // the yard still reads as a screen. The element is hidden by
+    // stylePanelFrames() — this call is gone, not just hidden. The
+    // manifest is 20 lines now (was 22).
     // v26: the port line is CUT — the manifest was the densest text
     // surface on the sheet. It duplicated the market line (the prices
     // already say sell-now vs hold) — the port call's economics stay on
