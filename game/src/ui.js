@@ -176,7 +176,12 @@ export class UI {
     const cargo = el('panel-cargo');
     if (cargo) { cargo.style.fontSize = '19px'; cargo.style.lineHeight = '1.6'; }
     // the cut lines — hidden + emptied (their sync setText calls are gone)
-    for (const id of ['stations-effects-line', 'goal-line', 'manifest-port', 'market-line', 'loadout-counts-2', 'manifest-shipyard-repairs', 'hull-bar', 'cutter-bar', 'resolute-bar', 'morale-line', 'reload-bar']) {
+    // v32: 'manifest-port' + 'manifest-shipyard-repairs' are BACK OUT of
+    // this list — they are the market table's second row + the yard's
+    // standing offers (see renderManifest); the v26/v29 cuts duplicated
+    // the market line, but the v32 rows carry different content (two
+    // named counterparties + the yard offers), so they are not duplicates.
+    for (const id of ['stations-effects-line', 'goal-line', 'market-line', 'loadout-counts-2', 'hull-bar', 'cutter-bar', 'resolute-bar', 'morale-line', 'reload-bar']) {
       const e = el(id);
       if (e) { e.style.display = 'none'; e.textContent = ''; }
     }
@@ -186,6 +191,20 @@ export class UI {
     // the ~204px panel. The text itself is set live in sync().
     const miniLbl = document.querySelector('#panel-minimap .lbl');
     if (miniLbl) miniLbl.style.letterSpacing = '1px';
+    // v32: THE MARKET TABLE'S ROW ORDER — the port line (Spice Isle)
+    // sits directly under the market line (Gull Rock), so the two named
+    // counterparties read as one table, then the two yard rows (slots +
+    // repairs). index.html has manifest-port after the yard divs in DOM
+    // order (it was hidden since v26, so the order never mattered);
+    // index.html is NOT edited — move the node once here. Its inline
+    // margin-top:6px is zeroed so the market rows sit adjacent like
+    // the other table rows (its max-width stays).
+    const marketEl = el('manifest-market');
+    const portEl = el('manifest-port');
+    if (marketEl && portEl) {
+      marketEl.after(portEl);
+      portEl.style.marginTop = '0';
+    }
   }
 
   /**
@@ -375,7 +394,15 @@ export class UI {
     // The live count moves to the strip's label line instead.
     setText('cover-strip-label', `CREW & CARGO — ${hold.crew}/${hold.crewMax}`);
     setText('cover-roster-line', 'MARLOWE · FEN · IVO · BESS');
-    setText('cover-hold-line', `HOLD — ${hold.ledgerLine()}`);
+    // v32: THE MARKET ON THE COVER — the hold line carries the market
+    // too (what the cargo is worth where). The v31 gate's binding gap is
+    // depth as an economy, and the cover had NO prices on it — the
+    // economy lived only on the ledger. "TEA 20→25" is the live
+    // arbitrage (Gull Rock buys 20, Spice Isle pays 25 — the sim's own
+    // prices, cargo.js); SPICE 40 is the live delivery price. The strip
+    // is the bottom bar's left compartment, so the market rides an
+    // existing surface — no new panel.
+    setText('cover-hold-line', `HOLD — ${hold.ledgerLine()} · MARKET TEA ${GULL_ROCK_TEA_PRICE}→${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
     // v14: THE CONTRACT, on the cover strip — the fourth line. The
     // contract's progress (parts done / 4) + the name, from the live
     // state. The cover strip is the cover's crew/cargo read; the
@@ -925,31 +952,36 @@ export class UI {
     // what was fitted), and the port call (what was sold, what gold came
     // in). The yard call comes from state.shipyard (the record's port
     // call); without one, the screen shows the yard's offers as they stand.
-    setText('manifest-shipyard-label', 'GULL ROCK — MARKET & SHIPYARD');
-    // v15: the "MARKET — " prefix is CUT (the label above already says
-    // MARKET & SHIPYARD) and the market-choice line is CUT (the prices
-    // already say sell-now vs hold — the choice is the numbers). Same
-    // prices, one line instead of two.
-    setText('manifest-market', `GULL ROCK TEA ${GULL_ROCK_TEA_PRICE} · SPICE ISLE TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
+    // v32: THE MARKET AS A TABLE — two named counterparties, not one flat
+    // price list. The v31 gate's binding gap is DEPTH AS INTERLOCKING
+    // SYSTEMS: Saltwake's "market with price movements and contracts, a
+    // shipwright..." vs our "tighter, single-run loop" / "narrower" loop.
+    // Our sim HAS the market (Gull Rock buys tea 20; Spice Isle pays tea
+    // 25 / spice 40 at delivery — the 5-gold arbitrage IS the trade), but
+    // one flat line reads as a price list, not a world. Two rows, each a
+    // named counterparty with its prices: who buys, who pays. The
+    // manifest-port element (hidden since v26 — it duplicated the market
+    // line then; it carries different content now) is the second row.
+    setText('manifest-shipyard-label', 'MARKET & SHIPYARD — GULL ROCK · SPICE ISLE');
+    setText('manifest-market', `GULL ROCK BUYS TEA ${GULL_ROCK_TEA_PRICE}`);
+    setText('manifest-port', `SPICE ISLE PAYS TEA ${TEA_PRICE} · SPICE ${SPICE_PRICE}`);
     const yard = state && state.shipyard;
     const slotsFitted = yard ? yard.bought.filter((b) => b.item === 'CANNON SLOT').length : 0;
     setText('manifest-shipyard-slots', slotsFitted > 0
       ? `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — FITTED ×${slotsFitted}`
       : `CANNON SLOT ${CANNON_SLOT_PRICE} GOLD +1 BALL — 2 AVAILABLE`);
-    // v15: the repairs line is SHORT — the +amounts no longer repeat the
-    // word they repair (HULL REPAIR +25, SAILCLOTH +20 — the item names
-    // already say it). Same prices, same amounts, one line.
-    // v29: the repairs line is CUT — the lower-value yard offer. The
-    // shipyard screen keeps its label + the market line + the slots line
-    // (CANNON SLOT +1 BALL — the offer that changes the broadside), so
-    // the yard still reads as a screen. The element is hidden by
-    // stylePanelFrames() — this call is gone, not just hidden. The
-    // manifest is 20 lines now (was 22).
-    // v26: the port line is CUT — the manifest was the densest text
-    // surface on the sheet. It duplicated the market line (the prices
-    // already say sell-now vs hold) — the port call's economics stay on
-    // the market + shipyard lines. The element is hidden by
-    // stylePanelFrames() — this call is gone, not just hidden.
+    // v32: THE YARD'S STANDING OFFERS — the shipwright as a shop, not
+    // just the fitted item. The v29 cut removed this line ("the
+    // lower-value yard offer"); the v31 gate proved the yard needs to
+    // read as a shop with offers, not a single fitted slot. Live
+    // constants from cargo.js (the same prices the port call would pay
+    // when the brig is hurt) — HULL REPAIR +25, SAILCLOTH +20. The
+    // +amounts do not repeat the word they repair (v15 short form).
+    // The manifest is 22 lines now (was 20) — the market table (+1) +
+    // the yard offers (+1). The clutter ding is DEAD (v31 gate: "dense"
+    // now appears positively about our systems), and the panel has room
+    // (it ends ~600/800 on the ledger shot).
+    setText('manifest-shipyard-repairs', `HULL REPAIR ${HULL_REPAIR_PRICE} +${HULL_REPAIR_AMOUNT} · SAILCLOTH ${SAILCLOTH_PRICE} +${SAILCLOTH_AMOUNT}`);
     // v8: MORALE, on the manifest — the crew's state, a real sim value.
     const mm = state && state.morale != null ? state.morale : 70;
     const mmLabel = mm >= 75 ? 'HIGH' : (mm >= 50 ? 'STEADY' : (mm >= 25 ? 'SHAKEN' : 'BROKEN'));

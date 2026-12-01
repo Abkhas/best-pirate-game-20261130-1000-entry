@@ -1901,6 +1901,24 @@ export class Renderer {
     muzzleRing.position.y = 0.18;
     g.add(muzzleRing);
     g.userData.muzzleRing = muzzleRing;
+    // v32: THE MUZZLE FLASH — the shot must START as well as land. The
+    // v31 gate's D1 decider flipped (the arc now reads as a shot in
+    // flight), but Ironwake STILL leads C3 (feel) in both D1 calls —
+    // the v28 impact is AT the target; the flash at the GUN is the
+    // missing half of the feel. A gold-white flash sprite AT the traj
+    // origin (the broadside point, offset 2.8 from the hull), the same
+    // softSprite glow as the impact's flashes, riding the swell like
+    // the muzzle ring (see showArc). It reads as the guns firing, not
+    // as another mark on the water. Same visibility as the muzzle ring
+    // (hidden behind the brig's sail on the run shot, like the ring).
+    const muzzleFlash = new T.Sprite(new T.SpriteMaterial({
+      map: softSprite('rgba(255,240,180,1)', 'rgba(255,140,40,0.7)'),
+      transparent: true, opacity: 0.9, depthWrite: false,
+    }));
+    muzzleFlash.scale.set(4.5, 3.6, 1);
+    muzzleFlash.position.set(0, 0.8, 0);
+    g.add(muzzleFlash);
+    g.userData.muzzleFlash = muzzleFlash;
     // v26: THE SHOT IN FLIGHT — a gold cannonball ON the arc, with a
     // smoke trail behind it. The v25 gate (11th consecutive gate on the
     // arc) proved the arc reads as "broadside range arcs" / "sailing /
@@ -2841,6 +2859,12 @@ export class Renderer {
       this.traj.userData.muzzleRing.getWorldPosition(v);
       const hm = this._swell.heightAt(v.x, v.z) * amp;
       this.traj.userData.muzzleRing.position.y = hm + 0.3;
+      // v32: the muzzle flash rides the swell at the traj origin, like
+      // the muzzle ring — sampled at its own world position, at +0.8
+      // (in the air at the gun, above the flat ring at +0.3).
+      this.traj.userData.muzzleFlash.getWorldPosition(v);
+      const hf = this._swell.heightAt(v.x, v.z) * amp;
+      this.traj.userData.muzzleFlash.position.y = hf + 0.8;
       // v26: the shot in flight rides the swell too — the ball flies at
       // swell + 1.4 (in the air above the line, so it reads as a ball,
       // not a mark on the sea — r=2.0, so +1.4 leaves only its lower
